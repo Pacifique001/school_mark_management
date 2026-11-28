@@ -21,6 +21,8 @@ from app.modules.marks.router import router as marks_router
 from app.modules.test_pool.router import router as test_pool_router
 from app.modules.selections.router import router as selections_router
 from app.modules.grading.router import router as grading_router
+from app.modules.results.router import router as results_router
+from app.modules.reports.router import router as reports_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -85,3 +87,5 @@ app.include_router(marks_router, prefix=api_v1_prefix)
 app.include_router(test_pool_router, prefix=api_v1_prefix)
 app.include_router(selections_router, prefix=api_v1_prefix)
 app.include_router(grading_router, prefix=api_v1_prefix)
+app.include_router(results_router, prefix=api_v1_prefix)
+app.include_router(reports_router, prefix=api_v1_prefix)

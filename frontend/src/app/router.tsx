@@ -9,6 +9,8 @@ import { SettingsPage } from '@/features/settings/SettingsPage';
 import { StudentListPage } from '@/features/students/StudentListPage';
 import { MarksEntryPage } from '@/features/marks/MarksEntryPage';
 import { SelectionPage } from '@/features/selection/SelectionPage';
+import { TermResultsPage } from '@/features/results/TermResultsPage';
+import { ReportCardViewerPage } from '@/features/reports/ReportCardViewerPage';
 import { useAuth } from '@/features/auth/AuthContext';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -66,6 +68,14 @@ export const router = createBrowserRouter([
       {
         path: 'selections',
         element: <SelectionPage />,
+      },
+      {
+        path: 'results',
+        element: <TermResultsPage />,
+      },
+      {
+        path: 'reports',
+        element: <ReportCardViewerPage />,
       },
       {
         path: '*',
