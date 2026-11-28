@@ -1,0 +1,193 @@
+{
+  "roles": [
+    {
+      "code": "ADMIN",
+      "name": "System Administrator",
+      "description": "Full system administration, account lifecycle, settings, and backups. No mark edit permissions."
+    },
+    {
+      "code": "PRINCIPAL",
+      "name": "College Principal",
+      "description": "School executive, approvals, publishing, formal reopening."
+    },
+    {
+      "code": "DEAN_STUDIES",
+      "name": "Dean of Studies",
+      "description": "Academic operations, teacher assignments, mark review and verification."
+    },
+    {
+      "code": "DEAN_DISCIPLINE",
+      "name": "Dean of Discipline",
+      "description": "Student conduct, attendance, and disciplinary remarks."
+    },
+    {
+      "code": "BURSAR",
+      "name": "School Bursar",
+      "description": "Financial clearance. No mark editing permissions."
+    },
+    {
+      "code": "SECRETARY",
+      "name": "School Secretary",
+      "description": "Student admissions, teacher records, class lists, and printing."
+    },
+    {
+      "code": "TEACHER",
+      "name": "Subject/Class Teacher",
+      "description": "Enters marks, creates tests, and submits final mark selections for assigned classes."
+    },
+    {
+      "code": "STUDENT",
+      "name": "Student",
+      "description": "Views personal published marks and downloads term report cards."
+    }
+  ],
+  "permissions": [
+    {
+      "code": "users.manage",
+      "name": "Manage Users and Roles",
+      "module": "iam"
+    },
+    {
+      "code": "settings.edit",
+      "name": "Edit System Settings",
+      "module": "ops"
+    },
+    {
+      "code": "audit.view",
+      "name": "View Audit Logs",
+      "module": "ops"
+    },
+    {
+      "code": "acad.config",
+      "name": "Configure Academic Entities",
+      "module": "acad"
+    },
+    {
+      "code": "templates.manage",
+      "name": "Manage Assessment Templates",
+      "module": "assess"
+    },
+    {
+      "code": "teachers.assign",
+      "name": "Assign Teachers to Classes",
+      "module": "acad"
+    },
+    {
+      "code": "students.manage",
+      "name": "Manage Students and Enrollments",
+      "module": "people"
+    },
+    {
+      "code": "marks.enter",
+      "name": "Enter and Edit Draft Marks",
+      "module": "assess"
+    },
+    {
+      "code": "marks.submit",
+      "name": "Submit Marks for Review",
+      "module": "assess"
+    },
+    {
+      "code": "marks.verify",
+      "name": "Verify or Return Marks",
+      "module": "assess"
+    },
+    {
+      "code": "tests.create",
+      "name": "Create Extra Tests",
+      "module": "assess"
+    },
+    {
+      "code": "selection.submit",
+      "name": "Submit Final Mark Selection",
+      "module": "assess"
+    },
+    {
+      "code": "selection.verify",
+      "name": "Verify Final Mark Selection",
+      "module": "assess"
+    },
+    {
+      "code": "results.run",
+      "name": "Run Result Calculations",
+      "module": "result"
+    },
+    {
+      "code": "results.approve",
+      "name": "Approve Results for Publication",
+      "module": "result"
+    },
+    {
+      "code": "results.publish",
+      "name": "Publish Results",
+      "module": "result"
+    },
+    {
+      "code": "results.reopen",
+      "name": "Formally Reopen Marks",
+      "module": "result"
+    },
+    {
+      "code": "reports.generate",
+      "name": "Generate Report Cards and PDFs",
+      "module": "report"
+    },
+    {
+      "code": "reports.view_own",
+      "name": "View Personal Published Reports",
+      "module": "report"
+    },
+    {
+      "code": "discipline.manage",
+      "name": "Manage Disciplinary Records",
+      "module": "discipline"
+    }
+  ],
+  "mapping": {
+    "ADMIN": [
+      "users.manage",
+      "settings.edit",
+      "audit.view",
+      "acad.config",
+      "templates.manage"
+    ],
+    "PRINCIPAL": [
+      "settings.edit",
+      "audit.view",
+      "results.approve",
+      "results.publish",
+      "results.reopen",
+      "reports.generate",
+      "discipline.manage"
+    ],
+    "DEAN_STUDIES": [
+      "acad.config",
+      "templates.manage",
+      "teachers.assign",
+      "students.manage",
+      "marks.verify",
+      "selection.verify",
+      "results.run",
+      "results.publish",
+      "reports.generate"
+    ],
+    "DEAN_DISCIPLINE": [
+      "discipline.manage"
+    ],
+    "BURSAR": [],
+    "SECRETARY": [
+      "students.manage",
+      "reports.generate"
+    ],
+    "TEACHER": [
+      "marks.enter",
+      "marks.submit",
+      "tests.create",
+      "selection.submit",
+      "reports.generate"
+    ],
+    "STUDENT": [
+      "reports.view_own"
+    ]
+  }
+}

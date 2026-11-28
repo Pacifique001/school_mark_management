@@ -1,0 +1,1043 @@
+[
+  {
+    "level_code": "Y1",
+    "combination_code": "MSE",
+    "name": "Year 1 MSE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "MATH",
+        "display_order": 1,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "PHY",
+        "display_order": 2,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "BIO",
+        "display_order": 3,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "CHEM",
+        "display_order": 4,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 5,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 6,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 7,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 8,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "G_REL",
+        "display_order": 9,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 10,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE_T",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "EHDVP",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TPTL",
+        "display_order": 14,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TMP_MATH",
+        "display_order": 15,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TMP_SET",
+        "display_order": 16,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TMP_CREP",
+        "display_order": 17,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ELCS",
+        "display_order": 18,
+        "default_max": 10.0
+      }
+    ],
+    "overrides": [
+      {
+        "subject_code": "TMP_SET",
+        "period_name": "PR3",
+        "override_max": 15.0
+      }
+    ]
+  },
+  {
+    "level_code": "Y1",
+    "combination_code": "ECDLPE",
+    "name": "Year 1 ECDLPE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "KINY",
+        "display_order": 1,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 2,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 3,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 4,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "B_MATH",
+        "display_order": 5,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 6,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 7,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 8,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 9,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE_T",
+        "display_order": 10,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "EHDVP",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TPTL",
+        "display_order": 12,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 14,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PRE_TMP",
+        "display_order": 15,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ELCS",
+        "display_order": 16,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "MATH_TMP",
+        "display_order": 17,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CR_ARTS_TMP",
+        "display_order": 18,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "SET_TMP",
+        "display_order": 19,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TMP_KINY",
+        "display_order": 20,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "LANG_DEV_ECD",
+        "display_order": 21,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y1",
+    "combination_code": "SSLE",
+    "name": "Year 1 SSLE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "LIT_ENG",
+        "display_order": 1,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "GEO",
+        "display_order": 2,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "HIST",
+        "display_order": 3,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 4,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 5,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 6,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "B_MATH",
+        "display_order": 7,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 8,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "G_REL",
+        "display_order": 9,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 10,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE_T",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "EHDVP",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TPTL",
+        "display_order": 14,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y2",
+    "combination_code": "SME",
+    "name": "Year 2 SME Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 2,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "CHEM",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "BIO",
+        "display_order": 4,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "PHY",
+        "display_order": 5,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 6,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 7,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 9,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_SET",
+        "display_order": 10,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 14,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y2",
+    "combination_code": "SSE",
+    "name": "Year 2 SSE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "GEO",
+        "display_order": 2,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "HIST",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "ECO",
+        "display_order": 4,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 5,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 6,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 7,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 9,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 10,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "INTEGR",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 12,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 14,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y2",
+    "combination_code": "LE",
+    "name": "Year 2 LE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 2,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 3,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 4,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 5,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 6,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 7,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 9,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 10,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_FR",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "INTEGR",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 14,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y2",
+    "combination_code": "ECLPE",
+    "name": "Year 2 ECLPE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 2,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 4,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 5,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "INT_SCI",
+        "display_order": 6,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "SOC_STUD",
+        "display_order": 7,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 9,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 10,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "TMP_SET_SS_CREP",
+        "display_order": 11,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_REL",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 14,
+        "default_max": 20.0
+      }
+    ],
+    "overrides": [
+      {
+        "subject_code": "FOE",
+        "period_name": "PR1",
+        "override_max": 50.0
+      }
+    ]
+  },
+  {
+    "level_code": "Y3",
+    "combination_code": "SME",
+    "name": "Year 3 SME Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 2,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "CHEM",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "BIO",
+        "display_order": 4,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "PHY",
+        "display_order": 5,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 6,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 7,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 9,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_SET",
+        "display_order": 10,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 14,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 15,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "SNIE",
+        "display_order": 16,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 17,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 18,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "SOC_STUD",
+        "display_order": 19,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ELCS",
+        "display_order": 20,
+        "default_max": 10.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y3",
+    "combination_code": "ECLPE",
+    "name": "Year 3 ECLPE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 2,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 4,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 5,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "INT_SCI",
+        "display_order": 6,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "SOC_STUD",
+        "display_order": 7,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 9,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 10,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "TMP_SET_SS_CREP",
+        "display_order": 11,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_REL",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 14,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "SNIE",
+        "display_order": 15,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 16,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 17,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 18,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ELCS",
+        "display_order": 19,
+        "default_max": 10.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y3",
+    "combination_code": "LE",
+    "name": "Year 3 LE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 2,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 3,
+        "default_max": 70.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 4,
+        "default_max": 60.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 5,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 6,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 7,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 9,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 10,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_FR",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 12,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "INTEGR",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 14,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "SNIE",
+        "display_order": 15,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 16,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "SOC_STUD",
+        "display_order": 17,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ELCS",
+        "display_order": 18,
+        "default_max": 10.0
+      }
+    ],
+    "overrides": []
+  },
+  {
+    "level_code": "Y3",
+    "combination_code": "SSE",
+    "name": "Year 3 SSE Periodic Template",
+    "period_kind": "PERIODIC",
+    "columns": [
+      {
+        "subject_code": "FOE",
+        "display_order": 1,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "GEO",
+        "display_order": 2,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "HIST",
+        "display_order": 3,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "ECO",
+        "display_order": 4,
+        "default_max": 50.0
+      },
+      {
+        "subject_code": "REL",
+        "display_order": 5,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "CREP_MUS",
+        "display_order": 6,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "CREP_FA",
+        "display_order": 7,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "KINY",
+        "display_order": 8,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "ENG",
+        "display_order": 9,
+        "default_max": 40.0
+      },
+      {
+        "subject_code": "ENT",
+        "display_order": 10,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "INTEGR",
+        "display_order": 11,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TP",
+        "display_order": 12,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "TMP_SOS",
+        "display_order": 13,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "TMP_CREP",
+        "display_order": 14,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "PE",
+        "display_order": 15,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "ICT",
+        "display_order": 16,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "SNIE",
+        "display_order": 17,
+        "default_max": 20.0
+      },
+      {
+        "subject_code": "MATH",
+        "display_order": 18,
+        "default_max": 30.0
+      },
+      {
+        "subject_code": "FR",
+        "display_order": 19,
+        "default_max": 10.0
+      },
+      {
+        "subject_code": "KISW",
+        "display_order": 20,
+        "default_max": 10.0
+      }
+    ],
+    "overrides": []
+  }
+]
