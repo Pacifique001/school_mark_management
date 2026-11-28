@@ -86,3 +86,18 @@ def get_default_inferred_grading_scale() -> GradingScale:
             ),
         ],
     )
+
+
+def get_default_inferred_profile() -> CalculationProfile:
+    """Returns the inferred calculation profile observed in TTC SAVE legacy sheets."""
+    return CalculationProfile(
+        name="INFERRED_DEFAULT",
+        missing_policy=MissingPolicy.BLOCK_RESULT,
+        absent_policy=MissingPolicy.BLOCK_RESULT,
+        rounding_dp=1,
+        rank_method=RankMethod.COMPETITION,
+        rank_basis=RankBasis.TOTAL,
+        rank_scope="CLASS",
+        is_confirmed=False,
+        grading_scale=get_default_inferred_grading_scale(),
+    )
