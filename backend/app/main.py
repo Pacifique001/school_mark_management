@@ -16,6 +16,9 @@ from app.modules.teachers.router import router as teachers_router
 from app.modules.enrollment.router import router as enrollment_router
 from app.modules.assignments.router import router as assignments_router
 from app.modules.imports.router import router as imports_router
+from app.modules.assessments.router import router as assessments_router
+from app.modules.marks.router import router as marks_router
+from app.modules.test_pool.router import router as test_pool_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -75,3 +78,6 @@ app.include_router(teachers_router, prefix=api_v1_prefix)
 app.include_router(enrollment_router, prefix=api_v1_prefix)
 app.include_router(assignments_router, prefix=api_v1_prefix)
 app.include_router(imports_router, prefix=api_v1_prefix)
+app.include_router(assessments_router, prefix=api_v1_prefix)
+app.include_router(marks_router, prefix=api_v1_prefix)
+app.include_router(test_pool_router, prefix=api_v1_prefix)
