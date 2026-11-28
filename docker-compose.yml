@@ -1,0 +1,99 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ttc_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-ttc_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ttc_secure_password_2026}
+      POSTGRES_DB: ${POSTGRES_DB:-ttc_save_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ttc_admin} -d ${POSTGRES_DB:-ttc_save_db}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ttc_api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-ttc_admin}:${POSTGRES_PASSWORD:-ttc_secure_password_2026}@postgres:5432/${POSTGRES_DB:-ttc_save_db}
+    volumes:
+      - ./backend:/app
+      - ./engine:/engine
+      - ./db:/db
+      - storage_data:/data/storage
+    ports:
+      - "8000:8000"
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: ttc_worker
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      api:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-ttc_admin}:${POSTGRES_PASSWORD:-ttc_secure_password_2026}@postgres:5432/${POSTGRES_DB:-ttc_save_db}
+    volumes:
+      - ./backend:/app
+      - ./engine:/engine
+      - ./db:/db
+      - storage_data:/data/storage
+    command: python -m app.worker.runner
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ttc_web
+    restart: unless-stopped
+    depends_on:
+      - api
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    ports:
+      - "5173:5173"
+    environment:
+      - VITE_API_BASE_URL=/api/v1
+
+  nginx:
+    image: nginx:alpine
+    container_name: ttc_nginx
+    restart: unless-stopped
+    depends_on:
+      - api
+      - web
+    ports:
+      - "80:80"
+    volumes:
+      - ./infra/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./infra/nginx/security-headers.conf:/etc/nginx/security-headers.conf:ro
+      - storage_data:/data/storage:ro
+
+volumes:
+  pgdata:
+  storage_data:
