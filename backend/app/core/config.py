@@ -1,0 +1,40 @@
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import Field
+from typing import Optional
+
+
+class Settings(BaseSettings):
+    PROJECT_NAME: str = "TTC SAVE Academic System"
+    ENVIRONMENT: str = "development"
+    DEBUG: bool = True
+
+    # Security
+    SECRET_KEY: str = Field(default="dev_secret_key_change_in_production_min_32_chars_long_12345")
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    MAX_LOGIN_ATTEMPTS: int = 5
+    LOCKOUT_MINUTES: int = 15
+
+    # Database
+    DATABASE_URL: str = Field(
+        default="postgresql+asyncpg://ttc_admin:ttc_secure_password_2026@localhost:5432/ttc_save_db"
+    )
+
+    # Storage
+    FILE_STORAGE_PATH: str = "/data/storage"
+    MAX_UPLOAD_SIZE_MB: int = 25
+
+    # School Defaults
+    SCHOOL_CODE: str = "221311"
+    SCHOOL_NAME: str = "TTC SAVE"
+    ACADEMIC_YEAR: str = "2026/2027"
+
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+
+settings = Settings()

@@ -1,0 +1,131 @@
+from typing import List, Optional
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.db import get_db
+from app.core.deps import CurrentUser, get_current_user, require
+from .schemas import (
+    AcademicYearResponse,
+    AcademicYearCreate,
+    TermResponse,
+    TermCreate,
+    PeriodResponse,
+    PeriodCreate,
+    LevelResponse,
+    CombinationResponse,
+    CombinationCreate,
+    ClassResponse,
+    ClassCreate,
+    SubjectResponse,
+    SubjectCreate,
+    SubjectAliasResponse,
+    SubjectAliasCreate,
+)
+from .service import AcademicService
+
+router = APIRouter(prefix="", tags=["Academic Setup"])
+
+
+# Academic Years
+@router.get("/academic-years", response_model=List[AcademicYearResponse])
+async def list_academic_years(db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_academic_years()
+
+
+@router.post("/academic-years", response_model=AcademicYearResponse, status_code=status.HTTP_201_CREATED)
+async def create_academic_year(
+    req: AcademicYearCreate,
+    current_user: CurrentUser = Depends(require("acad.config")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AcademicService(db)
+    return await service.create_academic_year(req.model_dump(), current_user.id)
+
+
+# Terms
+@router.get("/terms", response_model=List[TermResponse])
+async def list_terms(year_id: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_terms(year_id)
+
+
+@router.post("/terms", response_model=TermResponse, status_code=status.HTTP_201_CREATED)
+async def create_term(
+    req: TermCreate,
+    current_user: CurrentUser = Depends(require("acad.config")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AcademicService(db)
+    return await service.create_term(req.model_dump(), current_user.id)
+
+
+# Periods
+@router.get("/periods", response_model=List[PeriodResponse])
+async def list_periods(term_id: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_periods(term_id)
+
+
+# Levels
+@router.get("/levels", response_model=List[LevelResponse])
+async def list_levels(db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_levels()
+
+
+# Combinations
+@router.get("/combinations", response_model=List[CombinationResponse])
+async def list_combinations(db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_combinations()
+
+
+@router.post("/combinations", response_model=CombinationResponse, status_code=status.HTTP_201_CREATED)
+async def create_combination(
+    req: CombinationCreate,
+    current_user: CurrentUser = Depends(require("acad.config")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AcademicService(db)
+    return await service.create_combination(req.model_dump(), current_user.id)
+
+
+# Classes
+@router.get("/classes", response_model=List[ClassResponse])
+async def list_classes(year_id: Optional[int] = None, db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_classes(year_id)
+
+
+@router.post("/classes", response_model=ClassResponse, status_code=status.HTTP_201_CREATED)
+async def create_class(
+    req: ClassCreate,
+    current_user: CurrentUser = Depends(require("acad.config")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AcademicService(db)
+    return await service.create_class(req.model_dump(), current_user.id)
+
+
+# Subjects
+@router.get("/subjects", response_model=List[SubjectResponse])
+async def list_subjects(db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_subjects()
+
+
+@router.post("/subjects", response_model=SubjectResponse, status_code=status.HTTP_201_CREATED)
+async def create_subject(
+    req: SubjectCreate,
+    current_user: CurrentUser = Depends(require("acad.config")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AcademicService(db)
+    return await service.create_subject(req.model_dump(), current_user.id)
+
+
+# Aliases
+@router.get("/subject-aliases", response_model=List[SubjectAliasResponse])
+async def list_aliases(db: AsyncSession = Depends(get_db)):
+    service = AcademicService(db)
+    return await service.list_aliases()
