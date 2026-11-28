@@ -6,6 +6,7 @@ import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { AcademicSetupPage } from '@/features/academic/AcademicSetupPage';
 import { TemplateListPage } from '@/features/templates/TemplateListPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
+import { StudentListPage } from '@/features/students/StudentListPage';
 import { useAuth } from '@/features/auth/AuthContext';
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
@@ -51,6 +52,10 @@ export const router = createBrowserRouter([
       {
         path: 'settings',
         element: <SettingsPage />,
+      },
+      {
+        path: 'students',
+        element: <StudentListPage />,
       },
       {
         path: '*',

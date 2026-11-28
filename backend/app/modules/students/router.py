@@ -1,0 +1,50 @@
+from typing import Optional
+import uuid
+from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.db import get_db
+from app.core.deps import CurrentUser, get_current_user, require
+from app.core.pagination import PaginatedResponse
+from .schemas import StudentCreateRequest, StudentUpdateRequest, StudentResponse
+from .service import StudentService
+
+router = APIRouter(prefix="/students", tags=["Students"])
+
+@router.post("", response_model=StudentResponse, status_code=status.HTTP_201_CREATED)
+async def create_student(
+    req: StudentCreateRequest,
+    current_user: CurrentUser = Depends(require("students.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = StudentService(db)
+    return await service.create_student(req, author_id=str(current_user.id))
+
+@router.get("", response_model=PaginatedResponse[StudentResponse])
+async def list_students(
+    class_section_id: Optional[uuid.UUID] = Query(None),
+    academic_year_id: Optional[uuid.UUID] = Query(None),
+    search: Optional[str] = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = StudentService(db)
+    offset = (page - 1) * page_size
+    items, total = await service.list_students(
+        class_section_id=class_section_id,
+        academic_year_id=academic_year_id,
+        search=search,
+        limit=page_size,
+        offset=offset,
+    )
+    return PaginatedResponse.create(items=items, total=total, page=page, page_size=page_size)
+
+@router.get("/{student_id}", response_model=StudentResponse)
+async def get_student(
+    student_id: uuid.UUID,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = StudentService(db)
+    return await service.get_student(student_id)
