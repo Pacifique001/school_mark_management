@@ -1,0 +1,110 @@
+from typing import List, Dict, Any
+import uuid
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.db import get_db
+from app.core.deps import get_current_user, require_permission, CurrentUser
+from .schemas import WorkflowActionRequest, WorkflowReopenRequest, ApprovalRecordResponse
+from .service import WorkflowService
+
+router = APIRouter(prefix="/workflow", tags=["Workflow"])
+
+def _user_id_and_roles(user: Any):
+    if hasattr(user, "id"):
+        return str(user.id), getattr(user, "roles", [])
+    if isinstance(user, dict):
+        return str(user.get("id") or user.get("user_id")), user.get("roles", [])
+    return str(user), []
+
+@router.post("/assessments/{id}/submit", response_model=Dict[str, Any])
+async def submit_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest = WorkflowActionRequest(),
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.transition_assessment(
+        assessment_id=id,
+        target_state="SUBMITTED",
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment,
+    )
+
+@router.post("/assessments/{id}/return", response_model=Dict[str, Any])
+async def return_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest,
+    current_user: Any = Depends(require_permission("assessments:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.transition_assessment(
+        assessment_id=id,
+        target_state="RETURNED",
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment,
+    )
+
+@router.post("/assessments/{id}/verify", response_model=Dict[str, Any])
+async def verify_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest = WorkflowActionRequest(),
+    current_user: Any = Depends(require_permission("assessments:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.transition_assessment(
+        assessment_id=id,
+        target_state="VERIFIED",
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment,
+    )
+
+@router.post("/assessments/{id}/approve", response_model=Dict[str, Any])
+async def approve_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest = WorkflowActionRequest(),
+    current_user: Any = Depends(require_permission("results:approve")),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.transition_assessment(
+        assessment_id=id,
+        target_state="APPROVED",
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment,
+    )
+
+@router.post("/assessments/{id}/reopen", response_model=Dict[str, Any])
+async def reopen_assessment(
+    id: uuid.UUID,
+    body: WorkflowReopenRequest,
+    current_user: Any = Depends(require_permission("assessments:reopen")),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.reopen_assessment(
+        assessment_id=id,
+        reason=body.reason,
+        user_id=uid,
+        user_roles=roles,
+    )
+
+@router.get("/assessments/{id}/history", response_model=List[ApprovalRecordResponse])
+async def get_assessment_history(
+    id: uuid.UUID,
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WorkflowService(db)
+    return await service.get_history(id)

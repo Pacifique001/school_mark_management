@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Official Report Card - {{ student.name }}</title>
+    <link rel="stylesheet" href="{{ static_path }}/report_card.css">
+</head>
+<body>
+<div class="report-container">
+    {% if is_preview %}
+    <div class="watermark-unconfirmed">
+        PREVIEW / UNCONFIRMED RESULTS — NOT AN OFFICIAL DIPLOMA OR PERMANENT RECORD
+    </div>
+    {% endif %}
+
+    <table class="header-table">
+        <tr>
+            <td style="width: 70px;">
+                <div style="width: 55px; height: 55px; background-color: #047857; border-radius: 8px; color: white; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16pt;">
+                    TTC
+                </div>
+            </td>
+            <td>
+                <div class="school-title">Teacher Training College Save (TTC SAVE)</div>
+                <div class="school-sub">
+                    MINISTRY OF EDUCATION (MINEDUC) · REPUBLIC OF RWANDA<br>
+                    School Code: <strong>221311</strong> · Gisagara District, Southern Province
+                </div>
+            </td>
+            <td class="report-badge">
+                <div class="report-badge-title">Official Term Report</div>
+                <div class="report-badge-sub">Academic Year {{ academic_year }} · {{ term_name }}</div>
+            </td>
+        </tr>
+    </table>
+
+    <table class="meta-grid">
+        <tr>
+            <td class="meta-label">Student Name:</td>
+            <td class="meta-value">{{ student.name }}</td>
+            <td class="meta-label">Admission No:</td>
+            <td class="meta-value">{{ student.admission_number }}</td>
+        </tr>
+        <tr>
+            <td class="meta-label">Class & Stream:</td>
+            <td class="meta-value">{{ class_name }} ({{ combination_name }})</td>
+            <td class="meta-label">Roll Number:</td>
+            <td class="meta-value">{{ student.roll_number }}</td>
+        </tr>
+    </table>
+
+    <table class="marks-table">
+        <thead>
+            <tr>
+                <th class="subj-col" style="width: 32%;">Subject</th>
+                <th style="width: 14%;">Periodic Tests</th>
+                <th style="width: 14%;">Final Exam</th>
+                <th style="width: 14%;">Total Obtained</th>
+                <th style="width: 12%;">Max Mark</th>
+                <th style="width: 7%;">%</th>
+                <th style="width: 7%;">Grade</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for s in subjects %}
+            <tr>
+                <td class="subj-col">{{ s.name }} ({{ s.code }})</td>
+                <td>{{ s.continuous_assessment if s.continuous_assessment is not none else '-' }}</td>
+                <td>{{ s.exam if s.exam is not none else '-' }}</td>
+                <td style="font-weight: 700;">{{ s.total_obtained }}</td>
+                <td>{{ s.max_possible }}</td>
+                <td>{{ s.percentage }}%</td>
+                <td style="font-weight: 700;">{{ s.grade }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="total-row">
+                <td class="subj-col">TOTAL MARKS</td>
+                <td>-</td>
+                <td>-</td>
+                <td>{{ summary.total_obtained }}</td>
+                <td>{{ summary.total_possible }}</td>
+                <td>{{ summary.percentage }}%</td>
+                <td>{{ summary.overall_grade }}</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <table class="summary-table">
+        <tr>
+            <td class="summary-label">Class Position / Rank</td>
+            <td class="summary-val">{{ summary.rank }} / {{ summary.total_students }}</td>
+            <td class="summary-label">Average Score</td>
+            <td class="summary-val">{{ summary.percentage }}%</td>
+            <td class="summary-label">Overall Division/Grade</td>
+            <td class="summary-val">{{ summary.overall_grade }}</td>
+            <td class="summary-label">Days Present</td>
+            <td class="summary-val">{{ attendance.present }}/{{ attendance.total }}</td>
+        </tr>
+    </table>
+
+    <table class="remarks-section">
+        <tr>
+            <td style="width: 50%;">
+                <div class="remarks-title">Class Teacher's Remarks:</div>
+                <div style="font-style: italic; color: #334155;">{{ remarks.class_teacher or "Consistently shows great academic discipline and leadership in class." }}</div>
+            </td>
+            <td style="width: 50%;">
+                <div class="remarks-title">Dean of Discipline's Remarks:</div>
+                <div style="font-style: italic; color: #334155;">{{ remarks.discipline or "Exemplary conduct and adherence to college regulations." }}</div>
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <div class="remarks-title">Principal's Formal Decision:</div>
+                <div style="font-style: italic; color: #064e3b; font-weight: 600;">
+                    {{ remarks.principal or "Promising results. Keep up the high standard of excellence." }}
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <table class="signature-table">
+        <tr>
+            <td>
+                <div class="signature-line"></div>
+                <strong>Class Teacher</strong><br>
+                Signature & Date
+            </td>
+            <td>
+                <div class="signature-line"></div>
+                <strong>Dean of Studies</strong><br>
+                Signature & Date
+            </td>
+            <td>
+                <div class="signature-line"></div>
+                <strong>College Principal</strong><br>
+                Official Seal & Date
+            </td>
+        </tr>
+    </table>
+</div>
+</body>
+</html>

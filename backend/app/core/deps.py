@@ -106,3 +106,19 @@ def require(permission_code: str) -> Callable:
         return current_user
 
     return permission_checker
+
+
+require_permission = require
+
+
+def require_role(allowed_roles: List[str]) -> Callable:
+    """Dependency factory checking that current user has one of the specified roles."""
+    async def role_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if not any(r in current_user.roles for r in allowed_roles):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"One of the following roles is required: {', '.join(allowed_roles)}",
+            )
+        return current_user
+
+    return role_checker

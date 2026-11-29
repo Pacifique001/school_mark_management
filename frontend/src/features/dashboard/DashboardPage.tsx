@@ -1,25 +1,57 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
+import { UnconfirmedBadge } from '@/components/common/UnconfirmedBadge';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
-  GraduationCap,
   Calendar,
   Clock,
   ArrowRight,
-  ShieldCheck,
   Cpu,
+  Users,
+  CheckCircle2,
+  AlertTriangle,
+  FileSpreadsheet,
+  Award,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 export const DashboardPage: React.FC = () => {
   const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'WORKFLOW' | 'LEADERBOARD'>('OVERVIEW');
 
   return (
     <div>
       <PageHeader
         title={`Welcome, ${user?.full_name || 'Academic Staff'}`}
         description="TTC SAVE Academic Marks Management & Reporting System • Academic Year 2026/2027"
-      />
+      >
+        <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
+          <button
+            onClick={() => setActiveTab('OVERVIEW')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              activeTab === 'OVERVIEW' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Overview
+          </button>
+          <button
+            onClick={() => setActiveTab('WORKFLOW')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              activeTab === 'WORKFLOW' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Workflow Status
+          </button>
+          <button
+            onClick={() => setActiveTab('LEADERBOARD')}
+            className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              activeTab === 'LEADERBOARD' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Top Performers
+          </button>
+        </div>
+      </PageHeader>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-5 mb-8">
@@ -34,11 +66,11 @@ export const DashboardPage: React.FC = () => {
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Class Sections</span>
-            <GraduationCap className="w-4 h-4 text-emerald-600" />
+            <span className="text-xs font-semibold uppercase tracking-wider">Active Students</span>
+            <Users className="w-4 h-4 text-emerald-600" />
           </div>
-          <div className="text-2xl font-bold text-slate-900">13 Classes</div>
-          <div className="text-xs text-slate-500 mt-1">Years 1–3 across 7 programs</div>
+          <div className="text-2xl font-bold text-slate-900">520 Students</div>
+          <div className="text-xs text-slate-500 mt-1">13 Classes across 7 Options</div>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
@@ -47,112 +79,210 @@ export const DashboardPage: React.FC = () => {
             <Clock className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-2xl font-bold text-slate-900">PR 1–3</div>
-          <div className="text-xs text-slate-500 mt-1">Continuous Assessment Cycle</div>
+          <div className="text-xs text-slate-500 mt-1">Continuous Assessment & Selections</div>
         </div>
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between text-slate-500 mb-2">
-            <span className="text-xs font-semibold uppercase tracking-wider">Calculations</span>
+            <span className="text-xs font-semibold uppercase tracking-wider">Engine Accuracy</span>
             <Cpu className="w-4 h-4 text-purple-600" />
           </div>
           <div className="text-2xl font-bold text-emerald-700">Deterministic</div>
-          <div className="text-xs text-slate-500 mt-1">Pure Decimal Engine v0.1.0</div>
+          <div className="text-xs text-slate-500 mt-1">100% Pure Decimal Arithmetic</div>
         </div>
       </div>
 
-      {/* Action Panels */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
-          <h2 className="font-bold text-slate-900 text-base mb-2">Academic Workflow Summary</h2>
-          <p className="text-xs text-slate-500 mb-4">
-            Continuous assessment marks pass through multi-stage quality gates before final report cards are generated.
-          </p>
-          <div className="space-y-3">
-            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-sm text-slate-800">1. Continuous Assessment</div>
-                <div className="text-xs text-slate-500">Periodic Reports 1, 2, 3 + Optional Extra Tests</div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">
-                In Progress
-              </span>
+      {activeTab === 'OVERVIEW' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Dean / Principal Submission Progress */}
+          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+            <div className="flex items-center justify-between mb-4">
+              <h2 className="font-bold text-slate-900 text-base">Class Submission Progress</h2>
+              <span className="text-xs font-medium text-slate-500">Term 1 (Oct–Nov)</span>
             </div>
-            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-sm text-slate-800">2. Teacher Selection</div>
-                <div className="text-xs text-slate-500">Teacher selects marks to submit for final report</div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
-                Pending
-              </span>
+            <div className="space-y-4">
+              {[
+                { name: '1 MSE A (Mathematics - Science)', pct: 85.7, sub: 18, total: 21 },
+                { name: '1 MSE B (Mathematics - Science)', pct: 90.5, sub: 19, total: 21 },
+                { name: '2 SME A (Science - Math - Econ)', pct: 75.0, sub: 15, total: 20 },
+                { name: '3 SME A (Science - Math - Econ)', pct: 70.0, sub: 14, total: 20 },
+              ].map((c) => (
+                <div key={c.name} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-slate-800">{c.name}</span>
+                    <span className="text-slate-500">
+                      {c.sub}/{c.total} subjects ({c.pct}%)
+                    </span>
+                  </div>
+                  <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                    <div
+                      className="bg-emerald-600 h-full rounded-full transition-all"
+                      style={{ width: `${c.pct}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="p-3 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-sm text-slate-800">3. Verification & Approval</div>
-                <div className="text-xs text-slate-500">DOS verification followed by Principal approval</div>
-              </div>
-              <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">
-                Pending
-              </span>
+          </div>
+
+          {/* Quick Navigation */}
+          <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+            <h2 className="font-bold text-slate-900 text-base mb-2">Quick Navigation</h2>
+            <p className="text-xs text-slate-500 mb-4">Access key modules according to your role permissions.</p>
+            <div className="grid grid-cols-2 gap-3">
+              <Link
+                to="/marks"
+                className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
+                    Marks Entry Grid
+                  </div>
+                  <div className="text-xs text-slate-400">Continuous Assessment</div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
+              </Link>
+
+              <Link
+                to="/selections"
+                className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
+                    Mark Selections
+                  </div>
+                  <div className="text-xs text-slate-400">Teacher Aggregations</div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
+              </Link>
+
+              <Link
+                to="/results"
+                className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
+                    Term Results
+                  </div>
+                  <div className="text-xs text-slate-400">Rankings & Aggregation</div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
+              </Link>
+
+              <Link
+                to="/reports"
+                className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
+                    Report Cards
+                  </div>
+                  <div className="text-xs text-slate-400">Printable A4 MINEDUC</div>
+                </div>
+                <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
+              </Link>
             </div>
           </div>
         </div>
+      )}
 
+      {activeTab === 'WORKFLOW' && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
-          <h2 className="font-bold text-slate-900 text-base mb-2">Quick Navigation</h2>
-          <p className="text-xs text-slate-500 mb-4">Access key modules according to your assigned permissions.</p>
-          <div className="grid grid-cols-2 gap-3">
-            <Link
-              to="/academic"
-              className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
-            >
-              <div>
-                <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
-                  Academic Structure
-                </div>
-                <div className="text-xs text-slate-400">Classes & Programs</div>
+          <h2 className="font-bold text-slate-900 text-base mb-4">Academic Workflow & Quality Gates</h2>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="p-4 rounded-xl border border-emerald-200 bg-emerald-50/50">
+              <div className="flex items-center gap-2 text-emerald-800 font-bold text-sm mb-1">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>1. Entry & Save</span>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-            </Link>
+              <p className="text-xs text-slate-600">
+                Teachers record marks with real-time score-against-max validation and comma-decimal normalisation.
+              </p>
+            </div>
 
-            <Link
-              to="/templates"
-              className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
-            >
-              <div>
-                <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
-                  Assessment Templates
-                </div>
-                <div className="text-xs text-slate-400">11 Class Templates</div>
+            <div className="p-4 rounded-xl border border-blue-200 bg-blue-50/50">
+              <div className="flex items-center gap-2 text-blue-800 font-bold text-sm mb-1">
+                <FileSpreadsheet className="w-4 h-4 text-blue-600" />
+                <span>2. Selection & CATs</span>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-            </Link>
+              <p className="text-xs text-slate-600">
+                Teacher selects periodic scores & extra tests to submit for final term report using pure formulas.
+              </p>
+            </div>
 
-            <Link
-              to="/settings"
-              className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
-            >
-              <div>
-                <div className="font-semibold text-sm text-slate-800 group-hover:text-emerald-800">
-                  System Settings
-                </div>
-                <div className="text-xs text-slate-400">Policies & Switches</div>
+            <div className="p-4 rounded-xl border border-amber-200 bg-amber-50/50">
+              <div className="flex items-center gap-2 text-amber-800 font-bold text-sm mb-1">
+                <AlertTriangle className="w-4 h-4 text-amber-600" />
+                <span>3. DOS Verification</span>
               </div>
-              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
-            </Link>
+              <p className="text-xs text-slate-600">
+                Dean of Studies verifies completeness, verifies marks or returns with revision feedback.
+              </p>
+            </div>
 
-            <div className="p-3.5 rounded-lg border border-slate-100 bg-slate-50/50 flex items-center justify-between">
-              <div>
-                <div className="font-semibold text-sm text-slate-500">Security Status</div>
-                <div className="text-xs text-emerald-600 font-semibold flex items-center gap-1 mt-0.5">
-                  <ShieldCheck className="w-3.5 h-3.5" />
-                  Argon2id + RBAC
-                </div>
+            <div className="p-4 rounded-xl border border-purple-200 bg-purple-50/50">
+              <div className="flex items-center gap-2 text-purple-800 font-bold text-sm mb-1">
+                <Award className="w-4 h-4 text-purple-600" />
+                <span>4. Publish & Reports</span>
               </div>
+              <p className="text-xs text-slate-600">
+                Principal approves, result runs freeze into immutable snapshots, and printable A4 report cards are generated.
+              </p>
             </div>
           </div>
         </div>
-      </div>
+      )}
+
+      {activeTab === 'LEADERBOARD' && (
+        <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="font-bold text-slate-900 text-base">Top Performing Students — Year 1 MSE A</h2>
+              <p className="text-xs text-slate-500">Based on verified continuous assessment & term calculations</p>
+            </div>
+            <UnconfirmedBadge title="Term 1 weights 50/50 pending confirmation" />
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-y border-slate-200 text-slate-600 font-semibold">
+                  <th className="py-2.5 px-3 w-12 text-center">Rank</th>
+                  <th className="py-2.5 px-3">Admission No</th>
+                  <th className="py-2.5 px-3">Student Name</th>
+                  <th className="py-2.5 px-3">Class</th>
+                  <th className="py-2.5 px-3 text-right">Total Score</th>
+                  <th className="py-2.5 px-3 text-right">%</th>
+                  <th className="py-2.5 px-3 text-center">Grade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {[
+                  { rank: 1, adm: 'TTC/2026/001', name: 'UWASE Alice', cls: '1 MSE A', total: '444.9/490', pct: 90.8, grade: 'A' },
+                  { rank: 2, adm: 'TTC/2026/004', name: 'INGABIRE Marie Claire', cls: '1 MSE A', total: '428.5/490', pct: 87.4, grade: 'A' },
+                  { rank: 3, adm: 'TTC/2026/008', name: 'MUTUYIMANA Chantal', cls: '1 MSE A', total: '412.0/490', pct: 84.1, grade: 'A' },
+                  { rank: 4, adm: 'TTC/2026/002', name: 'MUGISHA Jean de Dieu', cls: '1 MSE A', total: '395.2/490', pct: 80.7, grade: 'A' },
+                  { rank: 5, adm: 'TTC/2026/007', name: 'MUKESHIMANA Diane', cls: '1 MSE A', total: '382.4/490', pct: 78.0, grade: 'B' },
+                ].map((s) => (
+                  <tr key={s.adm} className="hover:bg-slate-50/60">
+                    <td className="py-2 px-3 text-center font-bold text-emerald-800">#{s.rank}</td>
+                    <td className="py-2 px-3 font-mono text-slate-600">{s.adm}</td>
+                    <td className="py-2 px-3 font-semibold text-slate-800">{s.name}</td>
+                    <td className="py-2 px-3 text-slate-600">{s.cls}</td>
+                    <td className="py-2 px-3 text-right font-mono text-slate-700">{s.total}</td>
+                    <td className="py-2 px-3 text-right font-bold text-emerald-700">{s.pct}%</td>
+                    <td className="py-2 px-3 text-center">
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                        {s.grade}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

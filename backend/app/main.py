@@ -23,6 +23,10 @@ from app.modules.selections.router import router as selections_router
 from app.modules.grading.router import router as grading_router
 from app.modules.results.router import router as results_router
 from app.modules.reports.router import router as reports_router
+from app.modules.workflow.router import router as workflow_router
+from app.modules.discipline.router import router as discipline_router
+from app.modules.notifications.router import router as notifications_router
+from app.modules.analytics.router import router as analytics_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -89,3 +93,7 @@ app.include_router(selections_router, prefix=api_v1_prefix)
 app.include_router(grading_router, prefix=api_v1_prefix)
 app.include_router(results_router, prefix=api_v1_prefix)
 app.include_router(reports_router, prefix=api_v1_prefix)
+app.include_router(workflow_router, prefix=api_v1_prefix)
+app.include_router(discipline_router, prefix=api_v1_prefix)
+app.include_router(notifications_router, prefix=api_v1_prefix)
+app.include_router(analytics_router, prefix=api_v1_prefix)

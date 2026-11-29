@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Class Broadsheet - {{ class_name }}</title>
+    <style>
+        @page { size: A3 landscape; margin: 10mm; }
+        body { font-family: sans-serif; font-size: 8pt; margin: 0; }
+        h1 { font-size: 14pt; margin: 0 0 5px 0; color: #064e3b; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #cbd5e1; padding: 4px; text-align: center; }
+        th { background: #f1f5f9; font-weight: bold; }
+        .text-left { text-align: left; }
+    </style>
+</head>
+<body>
+    <h1>TTC SAVE - Academic Broadsheet: {{ class_name }} ({{ academic_year }} {{ term_name }})</h1>
+    <table>
+        <thead>
+            <tr>
+                <th>Rank</th>
+                <th>Roll</th>
+                <th>Admission No</th>
+                <th class="text-left">Student Name</th>
+                {% for col in columns %}
+                <th>{{ col.label }}<br><small>/{{ col.max_mark }}</small></th>
+                {% endfor %}
+                <th>Total</th>
+                <th>%</th>
+                <th>Grade</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for st in students %}
+            <tr>
+                <td>{{ st.rank }}</td>
+                <td>{{ st.roll }}</td>
+                <td>{{ st.admission_number }}</td>
+                <td class="text-left">{{ st.name }}</td>
+                {% for score in st.scores %}
+                <td>{{ score }}</td>
+                {% endfor %}
+                <td style="font-weight: bold;">{{ st.total }}</td>
+                <td>{{ st.percentage }}%</td>
+                <td>{{ st.grade }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</body>
+</html>
