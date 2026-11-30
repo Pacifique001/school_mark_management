@@ -14,15 +14,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     shared-mime-info \
     && rm -rf /var/lib/apt/lists/*
 
-# Install python dependencies
-COPY pyproject.toml .
-RUN pip install --no-cache-dir -e .
-
 # Install calculation engine package
-COPY ../engine /engine
-RUN pip install --no-cache-dir -e /engine
+COPY engine /engine
+RUN pip install --no-cache-dir --default-timeout=120 --retries 10 -e /engine
 
-COPY . .
+# Copy backend source and install python dependencies
+COPY backend /app
+RUN pip install --no-cache-dir --default-timeout=120 --retries 10 -e /app
 
 EXPOSE 8000
 
