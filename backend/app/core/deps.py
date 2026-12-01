@@ -111,6 +111,19 @@ def require(permission_code: str) -> Callable:
 require_permission = require
 
 
+def require_any(permission_codes: List[str]) -> Callable:
+    """Dependency factory checking that current user has at least one of the specified permissions."""
+    async def permission_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if not any(code in current_user.permissions for code in permission_codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"One of permissions {permission_codes} is required for this action",
+            )
+        return current_user
+
+    return permission_checker
+
+
 def require_role(allowed_roles: List[str]) -> Callable:
     """Dependency factory checking that current user has one of the specified roles."""
     async def role_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:

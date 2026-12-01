@@ -1,0 +1,519 @@
+import React, { useState, useEffect, useCallback } from 'react';
+import { PageHeader } from '@/components/common/PageHeader';
+import { apiRequest } from '@/lib/api';
+import { useAuth } from '@/features/auth/AuthContext';
+import {
+  UserPlus,
+  BookOpen,
+  Users,
+  Plus,
+  Trash2,
+  X,
+  AlertCircle,
+  CheckCircle2,
+} from 'lucide-react';
+
+interface TeacherItem {
+  id: string;
+  user_id: string;
+  staff_no: string | null;
+  username: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  is_active: boolean;
+}
+
+interface ClassItem {
+  id: number;
+  display_name: string;
+  level_id: number;
+  combination_id: number;
+  stream: string;
+}
+
+interface SubjectItem {
+  id: number;
+  code: string;
+  name: string | null;
+  category: string | null;
+}
+
+interface AssignmentItem {
+  id: string;
+  teacher_id: string;
+  class_id: number;
+  subject_id: number;
+  teacher_name: string;
+  staff_no: string | null;
+  class_name: string;
+  subject_code: string;
+  subject_name: string | null;
+}
+
+export const TeachersPage: React.FC = () => {
+  const { hasPermission } = useAuth();
+  const canManageTeachers = hasPermission('teachers.assign') || hasPermission('users.manage');
+
+  const [activeTab, setActiveTab] = useState<'teachers' | 'assignments'>('teachers');
+  const [teachers, setTeachers] = useState<TeacherItem[]>([]);
+  const [assignments, setAssignments] = useState<AssignmentItem[]>([]);
+  const [classes, setClasses] = useState<ClassItem[]>([]);
+  const [subjects, setSubjects] = useState<SubjectItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Register Teacher Modal State
+  const [showTeacherModal, setShowTeacherModal] = useState(false);
+  const [tFullName, setTFullName] = useState('');
+  const [tStaffNo, setTStaffNo] = useState('');
+  const [tUsername, setTUsername] = useState('');
+  const [tEmail, setTEmail] = useState('');
+  const [tPhone, setTPhone] = useState('');
+  const [tPassword, setTPassword] = useState('Teacher@2026!');
+  const [submitting, setSubmitting] = useState(false);
+
+  // Assign Course Modal State
+  const [showAssignModal, setShowAssignModal] = useState(false);
+  const [aTeacherId, setATeacherId] = useState('');
+  const [aClassId, setAClassId] = useState<number>(0);
+  const [aSubjectId, setASubjectId] = useState<number>(0);
+
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [tList, aList, cList, sList] = await Promise.all([
+        apiRequest<TeacherItem[]>('/teachers?active_only=false'),
+        apiRequest<AssignmentItem[]>('/assignments'),
+        apiRequest<ClassItem[]>('/classes'),
+        apiRequest<SubjectItem[]>('/subjects'),
+      ]);
+      setTeachers(tList);
+      setAssignments(aList);
+      setClasses(cList);
+      setSubjects(sList);
+      if (tList.length > 0 && !aTeacherId) setATeacherId(tList[0].id);
+      if (cList.length > 0 && !aClassId) setAClassId(cList[0].id);
+      if (sList.length > 0 && !aSubjectId) setASubjectId(sList[0].id);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load teachers and assignments');
+    } finally {
+      setLoading(false);
+    }
+  }, [aTeacherId, aClassId, aSubjectId]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleRegisterTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest('/teachers', {
+        method: 'POST',
+        body: JSON.stringify({
+          full_name: tFullName,
+          staff_no: tStaffNo || null,
+          username: tUsername,
+          email: tEmail || null,
+          phone: tPhone || null,
+          password: tPassword,
+        }),
+      });
+      setSuccessMsg(`Teacher '${tFullName}' registered successfully.`);
+      setShowTeacherModal(false);
+      setTFullName('');
+      setTStaffNo('');
+      setTUsername('');
+      setTEmail('');
+      setTPhone('');
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to register teacher');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleAssignCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest('/assignments', {
+        method: 'POST',
+        body: JSON.stringify({
+          teacher_id: aTeacherId,
+          class_id: Number(aClassId),
+          subject_id: Number(aSubjectId),
+        }),
+      });
+      setSuccessMsg('Course assigned to teacher successfully.');
+      setShowAssignModal(false);
+      setActiveTab('assignments');
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to assign course');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleRemoveAssignment = async (id: string) => {
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest(`/assignments/${id}`, { method: 'DELETE' });
+      setSuccessMsg('Assignment removed.');
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to remove assignment');
+    }
+  };
+
+  return (
+    <div>
+      <PageHeader
+        title="Teachers & Course Assignments"
+        description="Register teaching staff and assign subjects/courses across TTC SAVE class sections."
+      >
+        {canManageTeachers && (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowTeacherModal(true)}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition-colors"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Register New Teacher</span>
+            </button>
+            <button
+              onClick={() => setShowAssignModal(true)}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Assign Course</span>
+            </button>
+          </div>
+        )}
+      </PageHeader>
+
+      {error && (
+        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 flex items-center gap-2 text-xs text-red-700">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center gap-2 text-xs text-emerald-800">
+          <CheckCircle2 className="w-4 h-4 shrink-0" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* Tabs */}
+      <div className="flex border-b border-slate-200 mb-6 space-x-6">
+        <button
+          onClick={() => setActiveTab('teachers')}
+          className={`flex items-center gap-2 pb-3 px-1 text-sm font-semibold border-b-2 transition-colors ${
+            activeTab === 'teachers'
+              ? 'border-emerald-600 text-emerald-800'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <Users className="w-4 h-4" />
+          <span>Teachers ({teachers.length})</span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('assignments')}
+          className={`flex items-center gap-2 pb-3 px-1 text-sm font-semibold border-b-2 transition-colors ${
+            activeTab === 'assignments'
+              ? 'border-emerald-600 text-emerald-800'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" />
+          <span>Course Assignments ({assignments.length})</span>
+        </button>
+      </div>
+
+      {loading ? (
+        <div className="bg-white p-8 rounded-xl border border-slate-200 text-center text-sm text-slate-500">
+          Loading teachers and course assignments...
+        </div>
+      ) : activeTab === 'teachers' ? (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
+                <th className="py-3 px-4">Staff No</th>
+                <th className="py-3 px-4">Full Name</th>
+                <th className="py-3 px-4">Username</th>
+                <th className="py-3 px-4">Email</th>
+                <th className="py-3 px-4">Phone</th>
+                <th className="py-3 px-4">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {teachers.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                    No teachers registered yet.
+                  </td>
+                </tr>
+              ) : (
+                teachers.map((t) => (
+                  <tr key={t.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-mono text-xs text-slate-600">{t.staff_no || '—'}</td>
+                    <td className="py-3 px-4 font-semibold text-slate-800">{t.full_name}</td>
+                    <td className="py-3 px-4 font-mono text-xs text-slate-600">{t.username}</td>
+                    <td className="py-3 px-4 text-slate-600">{t.email || '—'}</td>
+                    <td className="py-3 px-4 text-slate-600">{t.phone || '—'}</td>
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-semibold ${
+                          t.is_active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {t.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
+                <th className="py-3 px-4">Class Section</th>
+                <th className="py-3 px-4">Course / Subject</th>
+                <th className="py-3 px-4">Assigned Teacher</th>
+                <th className="py-3 px-4">Staff No</th>
+                {canManageTeachers && <th className="py-3 px-4 text-right">Actions</th>}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {assignments.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-slate-400">
+                    No course assignments yet. Click "Assign Course" to assign a teacher.
+                  </td>
+                </tr>
+              ) : (
+                assignments.map((a) => (
+                  <tr key={a.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4 font-semibold text-slate-800">{a.class_name}</td>
+                    <td className="py-3 px-4">
+                      <span className="font-mono text-xs font-bold text-emerald-700 mr-2">{a.subject_code}</span>
+                      <span className="text-slate-600">{a.subject_name || ''}</span>
+                    </td>
+                    <td className="py-3 px-4 font-medium text-slate-800">{a.teacher_name}</td>
+                    <td className="py-3 px-4 font-mono text-xs text-slate-500">{a.staff_no || '—'}</td>
+                    {canManageTeachers && (
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          onClick={() => handleRemoveAssignment(a.id)}
+                          title="Remove Assignment"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {/* Register Teacher Modal */}
+      {showTeacherModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Register New Teacher</h3>
+              <button onClick={() => setShowTeacherModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleRegisterTeacher} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={tFullName}
+                  onChange={(e) => setTFullName(e.target.value)}
+                  placeholder="e.g. Jean Bosco Habimana"
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Username *</label>
+                  <input
+                    type="text"
+                    required
+                    value={tUsername}
+                    onChange={(e) => setTUsername(e.target.value)}
+                    placeholder="e.g. teacher_phy"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Staff No</label>
+                  <input
+                    type="text"
+                    value={tStaffNo}
+                    onChange={(e) => setTStaffNo(e.target.value)}
+                    placeholder="e.g. TTC-T-002"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={tEmail}
+                    onChange={(e) => setTEmail(e.target.value)}
+                    placeholder="teacher@ttcsave.rw"
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    value={tPhone}
+                    onChange={(e) => setTPhone(e.target.value)}
+                    placeholder="+250 78..."
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Initial Password *</label>
+                <input
+                  type="text"
+                  required
+                  minLength={6}
+                  value={tPassword}
+                  onChange={(e) => setTPassword(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-xs"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowTeacherModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
+                >
+                  {submitting ? 'Saving...' : 'Register Teacher'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Course Modal */}
+      {showAssignModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Assign Course to Teacher</h3>
+              <button onClick={() => setShowAssignModal(false)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleAssignCourse} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Teacher *</label>
+                <select
+                  required
+                  value={aTeacherId}
+                  onChange={(e) => setATeacherId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name} ({t.staff_no || t.username})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Class Section *</label>
+                <select
+                  required
+                  value={aClassId}
+                  onChange={(e) => setAClassId(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.display_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Course / Subject *</label>
+                <select
+                  required
+                  value={aSubjectId}
+                  onChange={(e) => setASubjectId(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} {s.name ? `— ${s.name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAssignModal(false)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
+                >
+                  {submitting ? 'Assigning...' : 'Assign Course'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

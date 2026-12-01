@@ -7,6 +7,7 @@ import {
   Calendar,
   Layers,
   Users,
+  UserCheck,
   FileSpreadsheet,
   CheckSquare,
   Award,
@@ -42,6 +43,12 @@ export const Sidebar: React.FC = () => {
       label: 'Students & Rosters',
       icon: Users,
       visible: hasPermission('students.manage') || user?.roles.includes('SECRETARY'),
+    },
+    {
+      to: '/teachers',
+      label: 'Teachers & Courses',
+      icon: UserCheck,
+      visible: hasPermission('teachers.assign') || hasPermission('users.manage'),
     },
     {
       to: '/marks',

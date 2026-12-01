@@ -7,6 +7,7 @@ import { AcademicSetupPage } from '@/features/academic/AcademicSetupPage';
 import { TemplateListPage } from '@/features/templates/TemplateListPage';
 import { SettingsPage } from '@/features/settings/SettingsPage';
 import { StudentListPage } from '@/features/students/StudentListPage';
+import { TeachersPage } from '@/features/teachers/TeachersPage';
 import { MarksEntryPage } from '@/features/marks/MarksEntryPage';
 import { SelectionPage } from '@/features/selection/SelectionPage';
 import { TermResultsPage } from '@/features/results/TermResultsPage';
@@ -60,6 +61,10 @@ export const router = createBrowserRouter([
       {
         path: 'students',
         element: <StudentListPage />,
+      },
+      {
+        path: 'teachers',
+        element: <TeachersPage />,
       },
       {
         path: 'marks',

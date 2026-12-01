@@ -16,7 +16,7 @@ import {
 import { Link } from 'react-router-dom';
 
 export const DashboardPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'WORKFLOW' | 'LEADERBOARD'>('OVERVIEW');
 
   return (
@@ -130,6 +130,36 @@ export const DashboardPage: React.FC = () => {
             <h2 className="font-bold text-slate-900 text-base mb-2">Quick Navigation</h2>
             <p className="text-xs text-slate-500 mb-4">Access key modules according to your role permissions.</p>
             <div className="grid grid-cols-2 gap-3">
+              {(hasPermission('teachers.assign') || hasPermission('users.manage')) && (
+                <Link
+                  to="/teachers"
+                  className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/30 hover:border-emerald-400 hover:bg-emerald-50/70 transition-all flex items-center justify-between group"
+                >
+                  <div>
+                    <div className="font-semibold text-sm text-emerald-900 group-hover:text-emerald-950">
+                      Teachers & Courses
+                    </div>
+                    <div className="text-xs text-emerald-700/80">Register & Assign</div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-emerald-600" />
+                </Link>
+              )}
+
+              {hasPermission('acad.config') && (
+                <Link
+                  to="/academic"
+                  className="p-3.5 rounded-lg border border-emerald-200 bg-emerald-50/30 hover:border-emerald-400 hover:bg-emerald-50/70 transition-all flex items-center justify-between group"
+                >
+                  <div>
+                    <div className="font-semibold text-sm text-emerald-900 group-hover:text-emerald-950">
+                      Courses & Combinations
+                    </div>
+                    <div className="text-xs text-emerald-700/80">Classes & Subjects</div>
+                  </div>
+                  <ArrowRight className="w-4 h-4 text-emerald-600" />
+                </Link>
+              )}
+
               <Link
                 to="/marks"
                 className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"

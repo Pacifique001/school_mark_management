@@ -6,50 +6,45 @@ from app.core.errors import NotFoundError, ConflictError
 from app.core.audit import log_audit_event
 from .schemas import TeacherAssignmentCreate
 
+
 class AssignmentService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
     async def assign_teacher(self, req: TeacherAssignmentCreate, author_id: Optional[str] = None) -> Dict:
-        # Check duplicate assignment
         chk_stmt = text("""
-            SELECT id FROM acad.teacher_assignments
-            WHERE teacher_id = :teacher_id AND class_section_id = :class_id
-              AND subject_id = :subject_id AND academic_year_id = :year_id
+            SELECT id FROM people.teacher_assignments
+            WHERE teacher_id = :teacher_id AND class_id = :class_id AND subject_id = :subject_id
         """)
         res = await self.db.execute(
             chk_stmt,
             {
                 "teacher_id": req.teacher_id,
-                "class_id": req.class_section_id,
+                "class_id": req.class_id,
                 "subject_id": req.subject_id,
-                "year_id": req.academic_year_id,
             },
         )
         if res.first():
-            raise ConflictError("Teacher is already assigned to this class and subject for the academic year")
+            raise ConflictError("Teacher is already assigned to this class and subject")
 
         assignment_id = uuid.uuid4()
         insert_stmt = text("""
-            INSERT INTO acad.teacher_assignments (
-                id, teacher_id, class_section_id, subject_id,
-                academic_year_id, is_primary, created_at
+            INSERT INTO people.teacher_assignments (
+                id, teacher_id, class_id, subject_id, valid_from_period, valid_to_period
             ) VALUES (
-                :id, :teacher_id, :class_id, :subject_id,
-                :year_id, :is_primary, NOW()
+                :id, :teacher_id, :class_id, :subject_id, :vfrom, :vto
             )
-            RETURNING id, teacher_id, class_section_id, subject_id,
-                      academic_year_id, is_primary, created_at
+            RETURNING id, teacher_id, class_id, subject_id, valid_from_period, valid_to_period
         """)
         ins_res = await self.db.execute(
             insert_stmt,
             {
                 "id": assignment_id,
                 "teacher_id": req.teacher_id,
-                "class_id": req.class_section_id,
+                "class_id": req.class_id,
                 "subject_id": req.subject_id,
-                "year_id": req.academic_year_id,
-                "is_primary": req.is_primary,
+                "vfrom": req.valid_from_period,
+                "vto": req.valid_to_period,
             },
         )
         row = ins_res.mappings().one()
@@ -57,56 +52,86 @@ class AssignmentService:
         if author_id:
             await log_audit_event(
                 self.db,
-                user_id=author_id,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
                 action="TEACHER_ASSIGNED",
-                entity_type="acad.teacher_assignments",
-                entity_id=assignment_id,
-                details={
+                resource_type="people.teacher_assignments",
+                resource_id=str(assignment_id),
+                payload_after={
                     "teacher_id": str(req.teacher_id),
-                    "class_section_id": str(req.class_section_id),
-                    "subject_id": str(req.subject_id),
+                    "class_id": req.class_id,
+                    "subject_id": req.subject_id,
                 },
             )
 
         await self.db.commit()
         return dict(row)
 
+    async def list_all_assignments(self) -> List[Dict]:
+        stmt = text("""
+            SELECT ta.id, ta.teacher_id, ta.class_id, ta.subject_id,
+                   ta.valid_from_period, ta.valid_to_period,
+                   u.full_name AS teacher_name, t.staff_no,
+                   c.display_name AS class_name,
+                   s.code AS subject_code, s.name AS subject_name
+            FROM people.teacher_assignments ta
+            JOIN people.teachers t ON t.id = ta.teacher_id
+            JOIN iam.users u ON u.id = t.user_id
+            JOIN acad.classes c ON c.id = ta.class_id
+            JOIN acad.subjects s ON s.id = ta.subject_id
+            ORDER BY c.display_name ASC, s.code ASC, u.full_name ASC
+        """)
+        res = await self.db.execute(stmt)
+        return [dict(r) for r in res.mappings().all()]
+
     async def get_teacher_assignments(self, teacher_id: uuid.UUID) -> List[Dict]:
         stmt = text("""
-            SELECT ta.id, ta.teacher_id, ta.class_section_id, ta.subject_id,
-                   ta.academic_year_id, ta.is_primary, ta.created_at,
-                   CONCAT(t.first_name, ' ', t.last_name) AS teacher_name,
-                   t.teacher_code,
-                   CONCAT(l.code, ' ', c.code, ' ', cs.stream) AS class_code,
+            SELECT ta.id, ta.teacher_id, ta.class_id, ta.subject_id,
+                   ta.valid_from_period, ta.valid_to_period,
+                   u.full_name AS teacher_name, t.staff_no,
+                   c.display_name AS class_name,
                    s.code AS subject_code, s.name AS subject_name
-            FROM acad.teacher_assignments ta
+            FROM people.teacher_assignments ta
             JOIN people.teachers t ON t.id = ta.teacher_id
-            JOIN acad.class_sections cs ON cs.id = ta.class_section_id
-            JOIN acad.levels l ON l.id = cs.level_id
-            JOIN acad.combinations c ON c.id = cs.combination_id
+            JOIN iam.users u ON u.id = t.user_id
+            JOIN acad.classes c ON c.id = ta.class_id
             JOIN acad.subjects s ON s.id = ta.subject_id
             WHERE ta.teacher_id = :teacher_id
-            ORDER BY class_code ASC, s.code ASC
+            ORDER BY c.display_name ASC, s.code ASC
         """)
         res = await self.db.execute(stmt, {"teacher_id": teacher_id})
         return [dict(r) for r in res.mappings().all()]
 
-    async def list_assignments_for_class(self, class_section_id: uuid.UUID) -> List[Dict]:
+    async def list_assignments_for_class(self, class_id: int) -> List[Dict]:
         stmt = text("""
-            SELECT ta.id, ta.teacher_id, ta.class_section_id, ta.subject_id,
-                   ta.academic_year_id, ta.is_primary, ta.created_at,
-                   CONCAT(t.first_name, ' ', t.last_name) AS teacher_name,
-                   t.teacher_code,
-                   CONCAT(l.code, ' ', c.code, ' ', cs.stream) AS class_code,
+            SELECT ta.id, ta.teacher_id, ta.class_id, ta.subject_id,
+                   ta.valid_from_period, ta.valid_to_period,
+                   u.full_name AS teacher_name, t.staff_no,
+                   c.display_name AS class_name,
                    s.code AS subject_code, s.name AS subject_name
-            FROM acad.teacher_assignments ta
+            FROM people.teacher_assignments ta
             JOIN people.teachers t ON t.id = ta.teacher_id
-            JOIN acad.class_sections cs ON cs.id = ta.class_section_id
-            JOIN acad.levels l ON l.id = cs.level_id
-            JOIN acad.combinations c ON c.id = cs.combination_id
+            JOIN iam.users u ON u.id = t.user_id
+            JOIN acad.classes c ON c.id = ta.class_id
             JOIN acad.subjects s ON s.id = ta.subject_id
-            WHERE ta.class_section_id = :class_id
+            WHERE ta.class_id = :class_id
             ORDER BY s.code ASC
         """)
-        res = await self.db.execute(stmt, {"class_id": class_section_id})
+        res = await self.db.execute(stmt, {"class_id": class_id})
         return [dict(r) for r in res.mappings().all()]
+
+    async def remove_assignment(self, assignment_id: uuid.UUID, author_id: Optional[str] = None) -> None:
+        res = await self.db.execute(
+            text("DELETE FROM people.teacher_assignments WHERE id = :id RETURNING id"),
+            {"id": assignment_id},
+        )
+        if not res.first():
+            raise NotFoundError(f"Assignment '{assignment_id}' not found")
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="TEACHER_ASSIGNMENT_REMOVED",
+                resource_type="people.teacher_assignments",
+                resource_id=str(assignment_id),
+            )
+        await self.db.commit()

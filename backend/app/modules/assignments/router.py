@@ -9,6 +9,7 @@ from .service import AssignmentService
 
 router = APIRouter(prefix="/assignments", tags=["Teacher Assignments"])
 
+
 @router.post("", response_model=TeacherAssignmentResponse, status_code=status.HTTP_201_CREATED)
 async def assign_teacher(
     req: TeacherAssignmentCreate,
@@ -17,6 +18,16 @@ async def assign_teacher(
 ):
     service = AssignmentService(db)
     return await service.assign_teacher(req, author_id=str(current_user.id))
+
+
+@router.get("", response_model=List[ClassAssignmentDetail])
+async def list_all_assignments(
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AssignmentService(db)
+    return await service.list_all_assignments()
+
 
 @router.get("/my", response_model=List[ClassAssignmentDetail])
 async def get_my_assignments(
@@ -32,11 +43,22 @@ async def get_my_assignments(
     service = AssignmentService(db)
     return await service.get_teacher_assignments(current_user.teacher_id)
 
-@router.get("/class/{class_section_id}", response_model=List[ClassAssignmentDetail])
+
+@router.get("/class/{class_id}", response_model=List[ClassAssignmentDetail])
 async def list_class_assignments(
-    class_section_id: uuid.UUID,
+    class_id: int,
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     service = AssignmentService(db)
-    return await service.list_assignments_for_class(class_section_id)
+    return await service.list_assignments_for_class(class_id)
+
+
+@router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_assignment(
+    assignment_id: uuid.UUID,
+    current_user: CurrentUser = Depends(require("teachers.assign")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AssignmentService(db)
+    await service.remove_assignment(assignment_id, author_id=str(current_user.id))

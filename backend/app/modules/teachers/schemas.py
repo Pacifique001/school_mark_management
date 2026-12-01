@@ -1,32 +1,34 @@
-from datetime import datetime
 from typing import Optional
 import uuid
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 
-class TeacherBase(BaseModel):
-    teacher_code: str = Field(..., max_length=50, description="Unique staff code or employee ID")
-    first_name: str = Field(..., max_length=100)
-    last_name: str = Field(..., max_length=100)
+
+class TeacherCreateRequest(BaseModel):
+    full_name: str = Field(..., min_length=2, max_length=150)
+    staff_no: Optional[str] = Field(None, max_length=50, description="Unique staff number")
+    username: str = Field(..., min_length=3, max_length=80)
     email: Optional[EmailStr] = None
     phone: Optional[str] = Field(None, max_length=30)
-    specialization: Optional[str] = Field(None, max_length=100)
+    password: str = Field(default="Teacher@2026!", min_length=6)
     is_active: bool = True
 
-class TeacherCreateRequest(TeacherBase):
-    user_id: Optional[uuid.UUID] = None
 
 class TeacherUpdateRequest(BaseModel):
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    full_name: Optional[str] = None
+    staff_no: Optional[str] = None
     email: Optional[EmailStr] = None
     phone: Optional[str] = None
-    specialization: Optional[str] = None
     is_active: Optional[bool] = None
 
-class TeacherResponse(TeacherBase):
+
+class TeacherResponse(BaseModel):
     id: uuid.UUID
-    user_id: Optional[uuid.UUID] = None
-    created_at: datetime
-    updated_at: datetime
+    user_id: uuid.UUID
+    staff_no: Optional[str] = None
+    username: str
+    full_name: str
+    email: Optional[str] = None
+    phone: Optional[str] = None
+    is_active: bool
 
     model_config = ConfigDict(from_attributes=True)
