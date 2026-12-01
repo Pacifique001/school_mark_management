@@ -24,8 +24,10 @@ target_metadata = Base.metadata
 
 
 def get_url():
-    # Use sync or async url
+    # Use sync or async url; fall back to LOCAL_DATABASE_URL when running outside Docker
     url = settings.DATABASE_URL
+    if "@postgres:" in url and not os.path.exists("/.dockerenv") and settings.LOCAL_DATABASE_URL:
+        url = settings.LOCAL_DATABASE_URL
     if url.startswith("postgresql+asyncpg://"):
         return url
     return url.replace("postgresql://", "postgresql+asyncpg://")

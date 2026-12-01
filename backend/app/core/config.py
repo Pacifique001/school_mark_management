@@ -18,8 +18,9 @@ class Settings(BaseSettings):
 
     # Database
     DATABASE_URL: str = Field(
-        default="postgresql+asyncpg://ttc_admin:ttc_secure_password_2026@localhost:5432/ttc_save_db"
+        default="postgresql+asyncpg://ttc_admin:ttc_secure_password_2026@localhost:5433/ttc_save_db"
     )
+    LOCAL_DATABASE_URL: Optional[str] = None
 
     # Storage
     FILE_STORAGE_PATH: str = "/data/storage"
@@ -31,7 +32,7 @@ class Settings(BaseSettings):
     ACADEMIC_YEAR: str = "2026/2027"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
     )
