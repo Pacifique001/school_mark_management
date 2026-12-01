@@ -109,7 +109,7 @@ export const LoginPage: React.FC = () => {
             <div className="grid grid-cols-2 gap-2 text-xs">
               <button
                 type="button"
-                onClick={() => handleQuickLogin('admin', 'Admin@TTC2026!')}
+                onClick={() => handleQuickLogin('admin', 'DevPassword123!')}
                 className="text-left px-2 py-1.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-emerald-50 hover:border-emerald-200"
               >
                 <div className="font-semibold text-slate-700">Admin</div>
@@ -117,7 +117,7 @@ export const LoginPage: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => handleQuickLogin('dos', 'Dos@TTC2026!')}
+                onClick={() => handleQuickLogin('dean_studies', 'DevPassword123!')}
                 className="text-left px-2 py-1.5 rounded-sm bg-slate-50 border border-slate-200 hover:bg-emerald-50 hover:border-emerald-200"
               >
                 <div className="font-semibold text-slate-700">DOS</div>
