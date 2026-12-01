@@ -98,15 +98,15 @@ class AuthService:
 
         # Store refresh token
         store_stmt = text("""
-            INSERT INTO iam.refresh_tokens (id, user_id, token_hash, family_id, expires_at, created_at)
-            VALUES (gen_random_uuid(), :user_id, :token_hash, :family_id, :expires_at, NOW())
+            INSERT INTO iam.refresh_tokens (id, user_id, token_hash, ip, issued_at, expires_at)
+            VALUES (gen_random_uuid(), :user_id, :token_hash, :ip, NOW(), :expires_at)
         """)
         await self.db.execute(
             store_stmt,
             {
                 "user_id": user["id"],
-                "token_hash": refresh_token[-32:],  # store slice or hash
-                "family_id": family_id,
+                "token_hash": refresh_token[-32:],
+                "ip": ip_address or "127.0.0.1",
                 "expires_at": expires_at,
             },
         )
@@ -132,23 +132,22 @@ class AuthService:
 
         # Check token in db
         stmt = text("""
-            SELECT id, is_revoked, expires_at
+            SELECT id, revoked_at, expires_at
             FROM iam.refresh_tokens
             WHERE token_hash = :hash AND user_id = :user_id
         """)
         res = await self.db.execute(stmt, {"hash": refresh_token[-32:], "user_id": user_id})
         token_row = res.mappings().first()
 
-        if not token_row or token_row["is_revoked"] or token_row["expires_at"] < datetime.now(timezone.utc):
-            # Token reuse detected: revoke family!
-            if family_id:
-                revoke_family = text("UPDATE iam.refresh_tokens SET is_revoked = TRUE WHERE family_id = :family_id")
-                await self.db.execute(revoke_family, {"family_id": family_id})
-                await self.db.commit()
+        if not token_row or token_row["revoked_at"] is not None or token_row["expires_at"] < datetime.now(timezone.utc):
+            # Token reuse detected: revoke active tokens for user
+            revoke_user_tokens = text("UPDATE iam.refresh_tokens SET revoked_at = NOW() WHERE user_id = :user_id AND revoked_at IS NULL")
+            await self.db.execute(revoke_user_tokens, {"user_id": user_id})
+            await self.db.commit()
             raise UnauthorizedError("Revoked or expired refresh token")
 
         # Revoke current refresh token
-        revoke_current = text("UPDATE iam.refresh_tokens SET is_revoked = TRUE WHERE id = :id")
+        revoke_current = text("UPDATE iam.refresh_tokens SET revoked_at = NOW() WHERE id = :id")
         await self.db.execute(revoke_current, {"id": token_row["id"]})
 
         # Issue new pair
@@ -157,15 +156,14 @@ class AuthService:
         new_refresh_token, new_expires = create_refresh_token(user_id, family_id)
 
         store_new = text("""
-            INSERT INTO iam.refresh_tokens (id, user_id, token_hash, family_id, expires_at, created_at)
-            VALUES (gen_random_uuid(), :user_id, :token_hash, :family_id, :expires_at, NOW())
+            INSERT INTO iam.refresh_tokens (id, user_id, token_hash, issued_at, expires_at)
+            VALUES (gen_random_uuid(), :user_id, :token_hash, NOW(), :expires_at)
         """)
         await self.db.execute(
             store_new,
             {
                 "user_id": user_id,
                 "token_hash": new_refresh_token[-32:],
-                "family_id": family_id,
                 "expires_at": new_expires,
             },
         )
