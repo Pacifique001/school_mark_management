@@ -44,11 +44,14 @@ async def seed():
 
             for perm in rp_data["permissions"]:
                 p_stmt = text("""
-                    INSERT INTO iam.permissions (code, name, description)
-                    VALUES (:code, :name, :description)
+                    INSERT INTO iam.permissions (code, description)
+                    VALUES (:code, :description)
                     ON CONFLICT (code) DO UPDATE SET description = EXCLUDED.description
                 """)
-                await session.execute(p_stmt, perm)
+                await session.execute(p_stmt, {
+                    "code": perm["code"],
+                    "description": perm.get("description") or perm.get("name"),
+                })
 
             # Map permissions to roles
             for role_code, perm_codes in rp_data["mapping"].items():
@@ -313,8 +316,8 @@ async def seed():
             ]
             for g, min_p, max_p, desc, isp in boundaries:
                 b_stmt = text("""
-                    INSERT INTO result.grade_boundaries (scale_id, grade, min_percentage, max_percentage, display_order, description, is_pass)
-                    VALUES (:sid, :g, :min_p, :max_p, 1, :desc, :isp)
+                    INSERT INTO result.grade_boundaries (scale_id, grade, min_pct, max_pct, description, is_pass)
+                    VALUES (:sid, :g, :min_p, :max_p, :desc, :isp)
                     ON CONFLICT (scale_id, grade) DO NOTHING
                 """)
                 await session.execute(b_stmt, {"sid": gs_id, "g": g, "min_p": min_p, "max_p": max_p, "desc": desc, "isp": isp})
