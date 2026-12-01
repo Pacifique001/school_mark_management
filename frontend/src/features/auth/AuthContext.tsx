@@ -39,11 +39,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = async (username: string, password: string) => {
     const data = await apiRequest<AuthResponse>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ username, password }),
+      body: JSON.stringify({ username_or_email: username, password }),
     });
 
-    setAuthSession(data.access_token, data.refresh_token, data.user);
-    setUser(data.user);
+    const resolvedUser: User = data.user ?? {
+      id: data.user_id || '',
+      username: data.username || username,
+      email: data.email ?? null,
+      full_name: data.full_name || username,
+      is_active: true,
+      roles: data.roles || [],
+      permissions: data.permissions || [],
+    };
+
+    setAuthSession(data.access_token, data.refresh_token || '', resolvedUser);
+    setUser(resolvedUser);
   };
 
   const logout = () => {
