@@ -2,139 +2,157 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Official Report Card - {{ student.name }}</title>
+    <title>Student Annual Report - {{ student.name }}</title>
     <link rel="stylesheet" href="{{ static_path }}/report_card.css">
+    <style>
+        .ttc-table { width: 100%; border-collapse: collapse; font-size: 7.5pt; margin-bottom: 8px; }
+        .ttc-table th, .ttc-table td { border: 1px solid #1e293b; padding: 2px 3px; text-align: center; }
+        .ttc-table th.left, .ttc-table td.left { text-align: left; padding-left: 5px; }
+        .ttc-section-hdr { background: #f1f5f9; font-weight: bold; text-align: left !important; }
+        .ttc-grade-table { width: 100%; border-collapse: collapse; font-size: 8pt; margin-bottom: 10px; }
+        .ttc-grade-table td { border: 1px solid #1e293b; padding: 3px 6px; text-align: center; }
+        .ttc-decisions { width: 100%; border: 1px solid #1e293b; border-collapse: collapse; font-size: 8pt; }
+        .ttc-decisions td { padding: 8px 10px; vertical-align: top; width: 33.33%; }
+    </style>
 </head>
 <body>
 <div class="report-container">
-    {% if is_preview %}
-    <div class="watermark-unconfirmed">
-        PREVIEW / UNCONFIRMED RESULTS — NOT AN OFFICIAL DIPLOMA OR PERMANENT RECORD
+    <table style="width: 100%; margin-bottom: 6px;">
+        <tr>
+            <td style="width: 75px; text-align: center;">
+                <div style="border: 1.5px solid #1e293b; border-radius: 50%; width: 58px; height: 58px; line-height: 1.1; padding-top: 12px; font-size: 6.5pt; font-weight: bold;">
+                    REPUBLIC<br>OF<br>RWANDA
+                </div>
+            </td>
+            <td style="text-align: center;">
+                <div style="font-size: 10pt; font-weight: bold;">REPUBLIC OF RWANDA</div>
+                <div style="font-size: 10pt; font-weight: bold;">MINISTRY OF EDUCATION</div>
+                <div style="font-size: 11.5pt; font-weight: bold; margin-top: 2px;">Teacher Training College Save</div>
+            </td>
+            <td style="width: 75px; text-align: center;">
+                <div style="border: 1.5px solid #1e293b; border-radius: 50%; width: 58px; height: 58px; line-height: 1.1; padding-top: 10px; font-size: 6pt; font-weight: bold;">
+                    T.T.C SAVE<br>LOVE<br>EDUCATION<br>MARIST
+                </div>
+            </td>
+        </tr>
+    </table>
+
+    <div style="text-align: center; font-weight: bold; font-size: 10pt; border-top: 1px solid #1e293b; border-bottom: 1px solid #1e293b; padding: 3px 0; margin-bottom: 6px;">
+        STUDENT ANNUAL REPORT
     </div>
-    {% endif %}
 
-    <table class="header-table">
+    <table style="width: 100%; font-size: 8.5pt; margin-bottom: 6px;">
         <tr>
-            <td style="width: 70px;">
-                <div style="width: 55px; height: 55px; background-color: #047857; border-radius: 8px; color: white; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 16pt;">
-                    TTC
-                </div>
-            </td>
-            <td>
-                <div class="school-title">Teacher Training College Save (TTC SAVE)</div>
-                <div class="school-sub">
-                    MINISTRY OF EDUCATION (MINEDUC) · REPUBLIC OF RWANDA<br>
-                    School Code: <strong>221311</strong> · Gisagara District, Southern Province
-                </div>
-            </td>
-            <td class="report-badge">
-                <div class="report-badge-title">Official Term Report</div>
-                <div class="report-badge-sub">Academic Year {{ academic_year }} · {{ term_name }}</div>
-            </td>
+            <td style="width: 120px;">Student Names:</td>
+            <td><strong>{{ student.name }}</strong></td>
+            <td style="width: 100px;">Academic Year:</td>
+            <td><strong>{{ academic_year }}</strong></td>
+        </tr>
+        <tr>
+            <td>Registration Number:</td>
+            <td><strong>{{ student.admission_number }}</strong></td>
+            <td>Class:</td>
+            <td><strong>{{ class_name }}</strong></td>
         </tr>
     </table>
 
-    <table class="meta-grid">
-        <tr>
-            <td class="meta-label">Student Name:</td>
-            <td class="meta-value">{{ student.name }}</td>
-            <td class="meta-label">Admission No:</td>
-            <td class="meta-value">{{ student.admission_number }}</td>
-        </tr>
-        <tr>
-            <td class="meta-label">Class & Stream:</td>
-            <td class="meta-value">{{ class_name }} ({{ combination_name }})</td>
-            <td class="meta-label">Roll Number:</td>
-            <td class="meta-value">{{ student.roll_number }}</td>
-        </tr>
-    </table>
-
-    <table class="marks-table">
+    <table class="ttc-table">
         <thead>
             <tr>
-                <th class="subj-col" style="width: 32%;">Subject</th>
-                <th style="width: 14%;">Periodic Tests</th>
-                <th style="width: 14%;">Final Exam</th>
-                <th style="width: 14%;">Total Obtained</th>
-                <th style="width: 12%;">Max Mark</th>
-                <th style="width: 7%;">%</th>
-                <th style="width: 7%;">Grade</th>
+                <th rowspan="2" class="left" style="width: 135px;">Subject</th>
+                <th colspan="4">Maxima</th>
+                <th colspan="4">1st Term</th>
+                <th colspan="4">2nd Term</th>
+                <th colspan="4">3rd Term</th>
+                <th colspan="4">Annual Total</th>
+                <th rowspan="2" style="width: 32px;">2nd Sitting %</th>
+            </tr>
+            <tr>
+                <th>TS</th><th>EX</th><th>TOT</th><th>GR</th>
+                <th>TS</th><th>EX</th><th>TOT</th><th>GR</th>
+                <th>TS</th><th>EX</th><th>TOT</th><th>GR</th>
+                <th>TS</th><th>EX</th><th>TOT</th><th>GR</th>
+                <th>TOT</th><th>MAX</th><th>%</th><th>GR</th>
             </tr>
         </thead>
         <tbody>
+            <tr>
+                <td class="left"><strong>Conduct</strong></td>
+                <td colspan="4">40 / Term</td>
+                <td colspan="4">{{ conduct.t1 if conduct else '-' }}</td>
+                <td colspan="4">{{ conduct.t2 if conduct else '-' }}</td>
+                <td colspan="4">{{ conduct.t3 if conduct else '-' }}</td>
+                <td><strong>{{ conduct.tot if conduct else '-' }}</strong></td>
+                <td>120</td>
+                <td>{{ conduct.pct if conduct else '-' }}</td>
+                <td></td><td></td>
+            </tr>
+            <tr><td colspan="22" class="ttc-section-hdr">Core subjects</td></tr>
             {% for s in subjects %}
             <tr>
-                <td class="subj-col">{{ s.name }} ({{ s.code }})</td>
+                <td class="left"><strong>{{ s.name }}</strong></td>
+                <td>{{ s.max_ts }}</td><td>{{ s.max_ex }}</td><td>{{ s.max_possible }}</td><td>6</td>
                 <td>{{ s.continuous_assessment if s.continuous_assessment is not none else '-' }}</td>
                 <td>{{ s.exam if s.exam is not none else '-' }}</td>
-                <td style="font-weight: 700;">{{ s.total_obtained }}</td>
+                <td><strong>{{ s.total_obtained }}</strong></td>
+                <td><strong>{{ s.grade }}</strong></td>
+                <td>-</td><td>-</td><td>-</td><td>-</td>
+                <td>-</td><td>-</td><td>-</td><td>-</td>
+                <td><strong>{{ s.total_obtained }}</strong></td>
                 <td>{{ s.max_possible }}</td>
-                <td>{{ s.percentage }}%</td>
-                <td style="font-weight: 700;">{{ s.grade }}</td>
+                <td>{{ s.percentage }}</td>
+                <td><strong>{{ s.grade }}</strong></td>
+                <td></td>
             </tr>
             {% endfor %}
-            <tr class="total-row">
-                <td class="subj-col">TOTAL MARKS</td>
-                <td>-</td>
-                <td>-</td>
+            <tr style="font-weight: bold; background: #f8fafc;">
+                <td class="left">Total</td>
+                <td colspan="4">{{ summary.total_possible }}</td>
+                <td colspan="4">{{ summary.total_obtained }}</td>
+                <td colspan="4">-</td>
+                <td colspan="4">-</td>
                 <td>{{ summary.total_obtained }}</td>
                 <td>{{ summary.total_possible }}</td>
                 <td>{{ summary.percentage }}%</td>
                 <td>{{ summary.overall_grade }}</td>
+                <td></td>
+            </tr>
+            <tr style="font-weight: bold;">
+                <td class="left">Position</td>
+                <td colspan="4"></td>
+                <td colspan="4">{{ summary.rank }} out of {{ summary.total_students }}</td>
+                <td colspan="4"></td>
+                <td colspan="4"></td>
+                <td colspan="4">{{ summary.rank }} out of {{ summary.total_students }}</td>
+                <td></td>
             </tr>
         </tbody>
     </table>
 
-    <table class="summary-table">
+    <table class="ttc-grade-table">
         <tr>
-            <td class="summary-label">Class Position / Rank</td>
-            <td class="summary-val">{{ summary.rank }} / {{ summary.total_students }}</td>
-            <td class="summary-label">Average Score</td>
-            <td class="summary-val">{{ summary.percentage }}%</td>
-            <td class="summary-label">Overall Division/Grade</td>
-            <td class="summary-val">{{ summary.overall_grade }}</td>
-            <td class="summary-label">Days Present</td>
-            <td class="summary-val">{{ attendance.present }}/{{ attendance.total }}</td>
+            <td rowspan="2" style="text-align: left; font-weight: bold; width: 90px;">Grading Scale</td>
+            <td>80-100</td><td>75-79</td><td>70-74</td><td>65-69</td><td>60-64</td><td>50-59</td><td>0-49</td>
+        </tr>
+        <tr style="font-weight: bold;">
+            <td>A</td><td>B</td><td>C</td><td>D</td><td>E</td><td>S</td><td>F</td>
         </tr>
     </table>
 
-    <table class="remarks-section">
-        <tr>
-            <td style="width: 50%;">
-                <div class="remarks-title">Class Teacher's Remarks:</div>
-                <div style="font-style: italic; color: #334155;">{{ remarks.class_teacher or "Consistently shows great academic discipline and leadership in class." }}</div>
-            </td>
-            <td style="width: 50%;">
-                <div class="remarks-title">Dean of Discipline's Remarks:</div>
-                <div style="font-style: italic; color: #334155;">{{ remarks.discipline or "Exemplary conduct and adherence to college regulations." }}</div>
-            </td>
-        </tr>
-        <tr>
-            <td colspan="2">
-                <div class="remarks-title">Principal's Formal Decision:</div>
-                <div style="font-style: italic; color: #064e3b; font-weight: 600;">
-                    {{ remarks.principal or "Promising results. Keep up the high standard of excellence." }}
-                </div>
-            </td>
-        </tr>
-    </table>
-
-    <table class="signature-table">
+    <table class="ttc-decisions">
         <tr>
             <td>
-                <div class="signature-line"></div>
-                <strong>Class Teacher</strong><br>
-                Signature & Date
+                <strong>FIRST DECISION</strong><br>
+                ☐ Promoted<br>☐ 2nd sitting<br>☐ Repeated<br>☐ Discontinued<br>☐ Promoted elsewhere<br>☐ Repeated elsewhere
             </td>
             <td>
-                <div class="signature-line"></div>
-                <strong>Dean of Studies</strong><br>
-                Signature & Date
+                <strong>FINAL DECISION</strong><br>
+                ☐ Promoted<br>☐ Promoted after re-assessment<br>☐ 2nd sitting<br>☐ Advised to repeat<br>☐ Discontinued
             </td>
-            <td>
-                <div class="signature-line"></div>
-                <strong>College Principal</strong><br>
-                Official Seal & Date
+            <td style="text-align: center;">
+                <div>Date: {{ issue_date }}</div>
+                <div style="margin-top: 28px; font-weight: bold;">Headmaster</div>
+                <div style="margin-top: 12px; font-weight: bold;">Br Gaston NZASABIMFURA</div>
             </td>
         </tr>
     </table>

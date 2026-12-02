@@ -2,51 +2,257 @@ import React from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { Printer } from 'lucide-react';
 
+interface TermMark {
+  ts: string | number;
+  ex: string | number;
+  tot: string | number;
+  gr: string;
+}
+
+interface SubjectAnnualRow {
+  name: string;
+  section: 'core' | 'optional';
+  maxTs: number;
+  maxEx: number;
+  maxTot: number;
+  maxGr: number;
+  term1: TermMark;
+  term2: TermMark;
+  term3: TermMark;
+  annualTot: number;
+  annualMax: number;
+  annualPct: number;
+  annualGr: string;
+  secondSitting?: string;
+}
+
 export const ReportCardViewerPage: React.FC = () => {
   const handlePrint = () => {
     window.print();
   };
 
-  const studentReport = {
-    schoolName: "TEACHER TRAINING COLLEGE SAVE (TTC SAVE)",
-    schoolCode: "221311",
-    district: "Gisagara District - Southern Province",
-    academicYear: "2026/2027",
-    term: "Term 1 (Oct - Jan)",
-    studentName: "UWASE Alice",
-    admissionNumber: "TTC/2026/001",
-    className: "1 MSE A (Mathematics - Science - Education)",
-    rollNumber: 1,
-    rank: 1,
-    totalStudents: 46,
-    totalObtained: 444.9,
-    totalPossible: 490,
-    overallPercentage: 90.8,
-    overallGrade: "A (Distinction)",
-    conductRemark: "Exemplary conduct, polite, respectful, and demonstrates outstanding leadership among peers.",
-    principalRemark: "Exceptional academic performance and deep dedication. Promoted with distinction.",
-    issueDate: "28 November 2026",
+  const report = {
+    academicYear: '2026-2027',
+    studentName: 'UWASE Alice',
+    registrationNumber: 'TTC/2026/001',
+    className: 'Y2 ECLPE',
+    conduct: {
+      t1: 40,
+      t2: 38,
+      t3: 40,
+      tot: 118,
+      max: 120,
+      pct: '98.33%',
+    },
     subjects: [
-      { code: "MAT", name: "Mathematics", ca: "65.2 / 70", exam: "68.0 / 70", total: "95.1 / 100", pct: "95.1%", grade: "A", teacher: "M. Nshimiyimana" },
-      { code: "PHY", name: "Physics", ca: "61.0 / 70", exam: "63.0 / 70", total: "88.6 / 100", pct: "88.6%", grade: "A", teacher: "P. Habineza" },
-      { code: "CHE", name: "Chemistry", ca: "59.5 / 70", exam: "60.0 / 70", total: "85.4 / 100", pct: "85.4%", grade: "A", teacher: "E. Mukamana" },
-      { code: "BIO", name: "Biology (Scale /30)", ca: "62.0 / 70", exam: "64.0 / 70", total: "90.0 / 100", pct: "90.0%", grade: "A", teacher: "J. Uwimana" },
-      { code: "FOE", name: "Foundations of Education", ca: "45.0 / 50", exam: "46.0 / 50", total: "91.0 / 100", pct: "91.0%", grade: "A", teacher: "A. Kayitesi" },
-      { code: "ENG", name: "English Language", ca: "17.5 / 20", exam: "18.0 / 20", total: "88.8 / 100", pct: "88.8%", grade: "A", teacher: "F. Bizimana" },
-      { code: "KIN", name: "Kinyarwanda", ca: "18.0 / 20", exam: "19.0 / 20", total: "92.5 / 100", pct: "92.5%", grade: "A", teacher: "C. Mugabo" },
-      { code: "FRE", name: "French Language", ca: "16.5 / 20", exam: "17.0 / 20", total: "83.8 / 100", pct: "83.8%", grade: "A", teacher: "D. Gasana" },
-      { code: "ICT", name: "Information & Comm Tech", ca: "18.5 / 20", exam: "19.0 / 20", total: "93.8 / 100", pct: "93.8%", grade: "A", teacher: "E. Rutayisire" },
-      { code: "ENT", name: "Entrepreneurship", ca: "9.0 / 10", exam: "9.5 / 10", total: "92.5 / 100", pct: "92.5%", grade: "A", teacher: "V. Hakizimana" },
-      { code: "TMP Set", name: "Teaching Methods (Set)", ca: "18.0 / 20", exam: "18.5 / 20", total: "91.3 / 100", pct: "91.3%", grade: "A", teacher: "M. Nshimiyimana" },
-    ],
+      {
+        name: 'TMP',
+        section: 'core',
+        maxTs: 70, maxEx: 70, maxTot: 140, maxGr: 6,
+        term1: { ts: 62.5, ex: 61.0, tot: 123.5, gr: 'A' },
+        term2: { ts: 60.0, ex: 63.0, tot: 123.0, gr: 'A' },
+        term3: { ts: 64.0, ex: 62.5, tot: 126.5, gr: 'A' },
+        annualTot: 373.0, annualMax: 420, annualPct: 88.8, annualGr: 'A',
+      },
+      {
+        name: 'FOUNDATIONS OF EDUCATION (FOE)',
+        section: 'core',
+        maxTs: 60, maxEx: 60, maxTot: 120, maxGr: 6,
+        term1: { ts: 52.0, ex: 51.0, tot: 103.0, gr: 'A' },
+        term2: { ts: 50.5, ex: 49.0, tot: 99.5, gr: 'A' },
+        term3: { ts: 53.0, ex: 52.0, tot: 105.0, gr: 'A' },
+        annualTot: 307.5, annualMax: 360, annualPct: 85.4, annualGr: 'A',
+      },
+      {
+        name: 'ENGLISH',
+        section: 'core',
+        maxTs: 50, maxEx: 50, maxTot: 100, maxGr: 6,
+        term1: { ts: 43.0, ex: 42.0, tot: 85.0, gr: 'A' },
+        term2: { ts: 41.0, ex: 40.5, tot: 81.5, gr: 'A' },
+        term3: { ts: 44.0, ex: 43.0, tot: 87.0, gr: 'A' },
+        annualTot: 253.5, annualMax: 300, annualPct: 84.5, annualGr: 'A',
+      },
+      {
+        name: 'KINYARWANDA',
+        section: 'core',
+        maxTs: 50, maxEx: 50, maxTot: 100, maxGr: 6,
+        term1: { ts: 44.5, ex: 43.0, tot: 87.5, gr: 'A' },
+        term2: { ts: 45.0, ex: 44.0, tot: 89.0, gr: 'A' },
+        term3: { ts: 46.0, ex: 45.0, tot: 91.0, gr: 'A' },
+        annualTot: 267.5, annualMax: 300, annualPct: 89.2, annualGr: 'A',
+      },
+      {
+        name: 'CREP',
+        section: 'core',
+        maxTs: 40, maxEx: 40, maxTot: 80, maxGr: 6,
+        term1: { ts: 34.0, ex: 32.0, tot: 66.0, gr: 'A' },
+        term2: { ts: 35.0, ex: 34.0, tot: 69.0, gr: 'A' },
+        term3: { ts: 36.0, ex: 35.0, tot: 71.0, gr: 'A' },
+        annualTot: 206.0, annualMax: 240, annualPct: 85.8, annualGr: 'A',
+      },
+      {
+        name: 'INTEGRATED SCIENCE',
+        section: 'core',
+        maxTs: 40, maxEx: 40, maxTot: 80, maxGr: 6,
+        term1: { ts: 33.0, ex: 31.5, tot: 64.5, gr: 'A' },
+        term2: { ts: 34.0, ex: 33.0, tot: 67.0, gr: 'A' },
+        term3: { ts: 35.0, ex: 34.0, tot: 69.0, gr: 'A' },
+        annualTot: 200.5, annualMax: 240, annualPct: 83.5, annualGr: 'A',
+      },
+      {
+        name: 'SOCIAL STUDIES',
+        section: 'core',
+        maxTs: 40, maxEx: 40, maxTot: 80, maxGr: 6,
+        term1: { ts: 35.0, ex: 33.0, tot: 68.0, gr: 'A' },
+        term2: { ts: 34.0, ex: 34.0, tot: 68.0, gr: 'A' },
+        term3: { ts: 36.0, ex: 35.0, tot: 71.0, gr: 'A' },
+        annualTot: 207.0, annualMax: 240, annualPct: 86.3, annualGr: 'A',
+      },
+      {
+        name: 'MATHEMATICS',
+        section: 'core',
+        maxTs: 30, maxEx: 30, maxTot: 60, maxGr: 6,
+        term1: { ts: 26.0, ex: 25.0, tot: 51.0, gr: 'A' },
+        term2: { ts: 25.5, ex: 26.0, tot: 51.5, gr: 'A' },
+        term3: { ts: 27.0, ex: 26.5, tot: 53.5, gr: 'A' },
+        annualTot: 156.0, annualMax: 180, annualPct: 86.7, annualGr: 'A',
+      },
+      {
+        name: 'SCHOOL PRACTICE (TP)',
+        section: 'core',
+        maxTs: 20, maxEx: 20, maxTot: 40, maxGr: 6,
+        term1: { ts: 18.0, ex: 17.5, tot: 35.5, gr: 'A' },
+        term2: { ts: 18.5, ex: 18.0, tot: 36.5, gr: 'A' },
+        term3: { ts: 19.0, ex: 18.5, tot: 37.5, gr: 'A' },
+        annualTot: 109.5, annualMax: 120, annualPct: 91.3, annualGr: 'A',
+      },
+      {
+        name: 'ENTREPRENEURSHIP',
+        section: 'core',
+        maxTs: 20, maxEx: 20, maxTot: 40, maxGr: 6,
+        term1: { ts: 17.0, ex: 16.0, tot: 33.0, gr: 'A' },
+        term2: { ts: 16.5, ex: 17.0, tot: 33.5, gr: 'A' },
+        term3: { ts: 17.5, ex: 17.0, tot: 34.5, gr: 'A' },
+        annualTot: 101.0, annualMax: 120, annualPct: 84.2, annualGr: 'A',
+      },
+      {
+        name: 'FRENCH',
+        section: 'optional',
+        maxTs: 40, maxEx: 40, maxTot: 80, maxGr: 6,
+        term1: { ts: 31.0, ex: 30.0, tot: 61.0, gr: 'B' },
+        term2: { ts: 32.0, ex: 31.0, tot: 63.0, gr: 'B' },
+        term3: { ts: 33.0, ex: 32.0, tot: 65.0, gr: 'A' },
+        annualTot: 189.0, annualMax: 240, annualPct: 78.8, annualGr: 'B',
+      },
+      {
+        name: 'ICT',
+        section: 'optional',
+        maxTs: 20, maxEx: 20, maxTot: 40, maxGr: 6,
+        term1: { ts: 17.5, ex: 18.0, tot: 35.5, gr: 'A' },
+        term2: { ts: 18.0, ex: 17.5, tot: 35.5, gr: 'A' },
+        term3: { ts: 18.5, ex: 18.0, tot: 36.5, gr: 'A' },
+        annualTot: 107.5, annualMax: 120, annualPct: 89.6, annualGr: 'A',
+      },
+      {
+        name: 'SNIE',
+        section: 'optional',
+        maxTs: 20, maxEx: 20, maxTot: 40, maxGr: 6,
+        term1: { ts: 16.0, ex: 17.0, tot: 33.0, gr: 'A' },
+        term2: { ts: 16.5, ex: 16.5, tot: 33.0, gr: 'A' },
+        term3: { ts: 17.0, ex: 17.5, tot: 34.5, gr: 'A' },
+        annualTot: 100.5, annualMax: 120, annualPct: 83.8, annualGr: 'A',
+      },
+      {
+        name: 'ENGLISH LANGUAGE COMMUNICATION SKILLS',
+        section: 'optional',
+        maxTs: 10, maxEx: 10, maxTot: 20, maxGr: 6,
+        term1: { ts: 8.5, ex: 8.5, tot: 17.0, gr: 'A' },
+        term2: { ts: 8.0, ex: 8.5, tot: 16.5, gr: 'A' },
+        term3: { ts: 8.5, ex: 9.0, tot: 17.5, gr: 'A' },
+        annualTot: 51.0, annualMax: 60, annualPct: 85.0, annualGr: 'A',
+      },
+      {
+        name: 'KISWAHILI',
+        section: 'optional',
+        maxTs: 10, maxEx: 10, maxTot: 20, maxGr: 6,
+        term1: { ts: 7.5, ex: 8.0, tot: 15.5, gr: 'B' },
+        term2: { ts: 8.0, ex: 7.5, tot: 15.5, gr: 'B' },
+        term3: { ts: 8.0, ex: 8.5, tot: 16.5, gr: 'A' },
+        annualTot: 47.5, annualMax: 60, annualPct: 79.2, annualGr: 'B',
+      },
+      {
+        name: 'PHYSICAL EDUCATION',
+        section: 'optional',
+        maxTs: 10, maxEx: 10, maxTot: 20, maxGr: 6,
+        term1: { ts: 8.5, ex: 9.0, tot: 17.5, gr: 'A' },
+        term2: { ts: 8.5, ex: 8.5, tot: 17.0, gr: 'A' },
+        term3: { ts: 9.0, ex: 9.0, tot: 18.0, gr: 'A' },
+        annualTot: 52.5, annualMax: 60, annualPct: 87.5, annualGr: 'A',
+      },
+      {
+        name: 'RELIGION',
+        section: 'optional',
+        maxTs: 10, maxEx: 10, maxTot: 20, maxGr: 6,
+        term1: { ts: 8.5, ex: 8.5, tot: 17.0, gr: 'A' },
+        term2: { ts: 8.5, ex: 8.5, tot: 17.0, gr: 'A' },
+        term3: { ts: 9.0, ex: 8.5, tot: 17.5, gr: 'A' },
+        annualTot: 51.5, annualMax: 60, annualPct: 85.8, annualGr: 'A',
+      },
+    ] as SubjectAnnualRow[],
+    totals: {
+      maxTs: 540, maxEx: 540, maxTot: 1080, maxGr: 102,
+      t1Ts: 462.5, t1Ex: 451.0, t1Tot: 913.5, t1Gr: 100, t1Pct: '84.58%', t1Pos: '1 out of 47',
+      t2Ts: 463.5, t2Ex: 457.5, t2Tot: 921.0, t2Gr: 100, t2Pct: '85.28%', t2Pos: '1 out of 46',
+      t3Ts: 480.0, t3Ex: 470.0, t3Tot: 950.0, t3Gr: 102, t3Pct: '87.96%', t3Pos: '1 out of 44',
+      annTot: 2784.5, annMax: 3240, annPct: '85.94%', annGr: 101, annPos: '1 out of 44',
+    },
+    firstDecision: 'Promoted',
+    finalDecision: 'Promoted',
+    dateStr: 'Date: June 28, 2027',
+    headmaster: 'Br Gaston NZASABIMFURA',
   };
+
+  const coreSubjects = report.subjects.filter((s) => s.section === 'core');
+  const optionalSubjects = report.subjects.filter((s) => s.section === 'optional');
+
+  const renderRows = (rows: SubjectAnnualRow[]) =>
+    rows.map((s) => (
+      <tr key={s.name} className="hover:bg-slate-50/70">
+        <td className="border border-slate-700 px-1.5 py-0.5 font-semibold text-left">{s.name}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.maxTs}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.maxEx}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.maxTot}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.maxGr}</td>
+
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term1.ts}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term1.ex}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.term1.tot}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term1.gr}</td>
+
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term2.ts}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term2.ex}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.term2.tot}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term2.gr}</td>
+
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term3.ts}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.term3.ex}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.term3.tot}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term3.gr}</td>
+
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.annualTot}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.annualMax}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.annualPct}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.annualGr}</td>
+        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.secondSitting || ''}</td>
+      </tr>
+    ));
 
   return (
     <div>
       <div className="print:hidden">
         <PageHeader
-          title="Official Academic Report Card"
-          description="A4 Printable institutional report card generated from immutable published results."
+          title="Official Student Annual Report"
+          description="Official TTC SAVE A4 Student Annual Report matching MINEDUC & College format."
         >
           <button
             onClick={handlePrint}
@@ -58,121 +264,254 @@ export const ReportCardViewerPage: React.FC = () => {
         </PageHeader>
       </div>
 
-      {/* Official A4 Sheet Container */}
-      <div className="bg-white max-w-[210mm] mx-auto p-8 border border-slate-300 shadow-xl rounded-lg print:shadow-none print:border-none print:p-0 print:max-w-none print:m-0 text-slate-900 font-sans">
-        {/* Header Block */}
-        <div className="text-center border-b-2 border-emerald-900 pb-4 mb-4">
-          <div className="text-xs font-semibold uppercase tracking-widest text-slate-600">
-            REPUBLIC OF RWANDA • MINISTRY OF EDUCATION
+      {/* Official A4 Report Card Sheet */}
+      <div className="bg-white max-w-[210mm] mx-auto p-6 border border-slate-300 shadow-xl print:shadow-none print:border-none print:p-0 print:max-w-none print:m-0 text-slate-900 font-serif text-[10px]">
+        {/* Header with Crests */}
+        <div className="flex items-center justify-between pb-2 mb-2">
+          <div className="w-16 h-16 rounded-full border-2 border-slate-700 flex flex-col items-center justify-center text-[8px] font-bold text-center leading-tight">
+            <span>REPUBLIC</span>
+            <span>OF</span>
+            <span>RWANDA</span>
           </div>
-          <div className="text-xl font-black text-emerald-950 tracking-tight mt-1">
-            {studentReport.schoolName}
+          <div className="text-center">
+            <div className="text-xs font-bold tracking-wide">REPUBLIC OF RWANDA</div>
+            <div className="text-xs font-bold tracking-wide">MINISTRY OF EDUCATION</div>
+            <div className="text-sm font-bold mt-1">Teacher Training College Save</div>
           </div>
-          <div className="text-xs text-slate-600 mt-0.5">
-            School Code: <span className="font-mono font-bold text-slate-900">{studentReport.schoolCode}</span> • {studentReport.district}
-          </div>
-          <div className="inline-block mt-2 px-3 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-bold text-emerald-800 uppercase tracking-wider">
-            Student Academic Report Card • {studentReport.term} • {studentReport.academicYear}
-          </div>
-        </div>
-
-        {/* Student Profile Grid */}
-        <div className="grid grid-cols-2 gap-4 bg-slate-50 p-3 rounded-lg border border-slate-200 text-xs mb-4">
-          <div>
-            <div><span className="text-slate-500 font-semibold">Student Name:</span> <span className="font-bold text-slate-900 text-sm">{studentReport.studentName}</span></div>
-            <div className="mt-1"><span className="text-slate-500 font-semibold">Admission Number:</span> <span className="font-mono font-bold text-emerald-900">{studentReport.admissionNumber}</span></div>
-          </div>
-          <div className="text-right">
-            <div><span className="text-slate-500 font-semibold">Class Section:</span> <span className="font-bold text-slate-900">{studentReport.className}</span></div>
-            <div className="mt-1"><span className="text-slate-500 font-semibold">Roll Number:</span> <span className="font-mono font-bold">{studentReport.rollNumber}</span> • <span className="text-slate-500">Position:</span> <span className="font-bold text-emerald-800 text-sm">{studentReport.rank}st / {studentReport.totalStudents}</span></div>
+          <div className="w-16 h-16 rounded-full border-2 border-slate-800 flex flex-col items-center justify-center text-[7px] font-bold text-center leading-tight">
+            <span>T.T.C SAVE</span>
+            <span>LOVE</span>
+            <span>EDUCATION</span>
+            <span>MARIST</span>
           </div>
         </div>
 
-        {/* Subject Results Table */}
-        <table className="w-full text-left text-xs border-collapse border border-slate-300 mb-4">
-          <thead className="bg-slate-100 text-slate-700 font-bold uppercase text-[10px] border-b border-slate-300">
-            <tr>
-              <th className="py-2 px-2.5 border-r border-slate-300 w-12 text-center">Code</th>
-              <th className="py-2 px-2.5 border-r border-slate-300">Subject Name</th>
-              <th className="py-2 px-2 border-r border-slate-300 text-right w-24">CA Mark</th>
-              <th className="py-2 px-2 border-r border-slate-300 text-right w-24">Exam Mark</th>
-              <th className="py-2 px-2 border-r border-slate-300 text-right w-24 font-black text-emerald-950">Total (/100)</th>
-              <th className="py-2 px-2 border-r border-slate-300 text-right w-14 font-black">%</th>
-              <th className="py-2 px-2 border-r border-slate-300 text-center w-12">Grade</th>
-              <th className="py-2 px-2">Teacher</th>
+        <div className="text-center font-bold text-xs tracking-wider border-y border-slate-800 py-1 mb-2 uppercase">
+          STUDENT ANNUAL REPORT
+        </div>
+
+        {/* Student Metadata */}
+        <div className="grid grid-cols-2 gap-4 text-[10px] mb-2">
+          <div className="space-y-0.5">
+            <div className="flex">
+              <span className="w-32">Student Names:</span>
+              <span className="font-bold uppercase">{report.studentName}</span>
+            </div>
+            <div className="flex">
+              <span className="w-32">Registration Number:</span>
+              <span className="font-bold">{report.registrationNumber}</span>
+            </div>
+          </div>
+          <div className="space-y-0.5">
+            <div className="flex">
+              <span className="w-28">Academic Year:</span>
+              <span className="font-bold">{report.academicYear}</span>
+            </div>
+            <div className="flex">
+              <span className="w-28">Class:</span>
+              <span className="font-bold">{report.className}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Multi-Term Marks Table */}
+        <table className="w-full border-collapse border border-slate-800 text-[9px] mb-2">
+          <thead>
+            <tr className="bg-slate-50 font-bold text-center">
+              <th rowSpan={2} className="border border-slate-800 px-1.5 py-1 text-left w-[140px]">Subject</th>
+              <th colSpan={4} className="border border-slate-800 py-0.5">Maxima</th>
+              <th colSpan={4} className="border border-slate-800 py-0.5">1st Term</th>
+              <th colSpan={4} className="border border-slate-800 py-0.5">2nd Term</th>
+              <th colSpan={4} className="border border-slate-800 py-0.5">3rd Term</th>
+              <th colSpan={4} className="border border-slate-800 py-0.5">Annual Total</th>
+              <th rowSpan={2} className="border border-slate-800 px-1 py-0.5 w-10 leading-tight">2nd Sitting %</th>
+            </tr>
+            <tr className="bg-slate-50 font-bold text-center text-[8px]">
+              <th className="border border-slate-800 px-0.5">TS</th>
+              <th className="border border-slate-800 px-0.5">EX</th>
+              <th className="border border-slate-800 px-0.5">TOT</th>
+              <th className="border border-slate-800 px-0.5">GR</th>
+
+              <th className="border border-slate-800 px-0.5">TS</th>
+              <th className="border border-slate-800 px-0.5">EX</th>
+              <th className="border border-slate-800 px-0.5">TOT</th>
+              <th className="border border-slate-800 px-0.5">GR</th>
+
+              <th className="border border-slate-800 px-0.5">TS</th>
+              <th className="border border-slate-800 px-0.5">EX</th>
+              <th className="border border-slate-800 px-0.5">TOT</th>
+              <th className="border border-slate-800 px-0.5">GR</th>
+
+              <th className="border border-slate-800 px-0.5">TS</th>
+              <th className="border border-slate-800 px-0.5">EX</th>
+              <th className="border border-slate-800 px-0.5">TOT</th>
+              <th className="border border-slate-800 px-0.5">GR</th>
+
+              <th className="border border-slate-800 px-0.5">TOT</th>
+              <th className="border border-slate-800 px-0.5">MAX</th>
+              <th className="border border-slate-800 px-0.5">%</th>
+              <th className="border border-slate-800 px-0.5">GR</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-200">
-            {studentReport.subjects.map((s) => (
-              <tr key={s.code} className="hover:bg-slate-50">
-                <td className="py-1.5 px-2.5 border-r border-slate-300 text-center font-mono font-bold text-slate-700">{s.code}</td>
-                <td className="py-1.5 px-2.5 border-r border-slate-300 font-medium text-slate-900">{s.name}</td>
-                <td className="py-1.5 px-2 border-r border-slate-300 text-right font-mono text-slate-600">{s.ca}</td>
-                <td className="py-1.5 px-2 border-r border-slate-300 text-right font-mono text-slate-600">{s.exam}</td>
-                <td className="py-1.5 px-2 border-r border-slate-300 text-right font-mono font-bold text-emerald-900">{s.total}</td>
-                <td className="py-1.5 px-2 border-r border-slate-300 text-right font-mono font-bold text-slate-900">{s.pct}</td>
-                <td className="py-1.5 px-2 border-r border-slate-300 text-center font-bold text-emerald-800">{s.grade}</td>
-                <td className="py-1.5 px-2 text-slate-500 text-[11px] truncate">{s.teacher}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr className="bg-slate-100 font-bold border-t-2 border-slate-300">
-              <td colSpan={4} className="py-2 px-2.5 text-right uppercase text-slate-700">Term Total & Average</td>
-              <td className="py-2 px-2 text-right font-mono text-emerald-950 text-sm font-black">
-                {studentReport.totalObtained} / {studentReport.totalPossible}
-              </td>
-              <td className="py-2 px-2 text-right font-mono text-emerald-950 text-sm font-black">
-                {studentReport.overallPercentage}%
-              </td>
-              <td className="py-2 px-2 text-center text-sm font-black text-emerald-900">
-                A
-              </td>
-              <td className="py-2 px-2 text-slate-500 font-semibold">
-                Rank: {studentReport.rank}st / {studentReport.totalStudents}
+          <tbody>
+            {/* Conduct Row */}
+            <tr>
+              <td className="border border-slate-700 px-1.5 py-0.5 font-semibold">Conduct</td>
+              <td colSpan={4} className="border border-slate-700 px-1 py-0.5 text-center">40 / Term</td>
+              <td colSpan={4} className="border border-slate-700 px-1 py-0.5 text-center">{report.conduct.t1}</td>
+              <td colSpan={4} className="border border-slate-700 px-1 py-0.5 text-center">{report.conduct.t2}</td>
+              <td colSpan={4} className="border border-slate-700 px-1 py-0.5 text-center">{report.conduct.t3}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{report.conduct.tot}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{report.conduct.max}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{report.conduct.pct}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center"></td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center"></td>
+            </tr>
+
+            {/* Core Subjects */}
+            <tr>
+              <td colSpan={22} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
+                Core subjects
               </td>
             </tr>
-          </tfoot>
+            {renderRows(coreSubjects)}
+
+            {/* Optional Subjects */}
+            <tr>
+              <td colSpan={22} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
+                Optional
+              </td>
+            </tr>
+            {renderRows(optionalSubjects)}
+
+            {/* Summary Rows */}
+            <tr className="font-bold bg-slate-50">
+              <td className="border border-slate-800 px-1.5 py-0.5">Total</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.maxTs}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.maxEx}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.maxTot}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.maxGr}</td>
+
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1Ts}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1Ex}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1Tot}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1Gr}</td>
+
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2Ts}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2Ex}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2Tot}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2Gr}</td>
+
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3Ts}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3Ex}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3Tot}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3Gr}</td>
+
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.annTot}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.annMax}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.annPct}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.annGr}</td>
+              <td className="border border-slate-800 px-1 py-0.5"></td>
+            </tr>
+
+            <tr className="font-bold">
+              <td className="border border-slate-800 px-1.5 py-0.5">Percentage</td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1Pct}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2Pct}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3Pct}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.annPct}</td>
+              <td className="border border-slate-800"></td>
+            </tr>
+
+            <tr className="font-bold">
+              <td className="border border-slate-800 px-1.5 py-0.5">Position</td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1Pos}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2Pos}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3Pos}</td>
+              <td colSpan={4} className="border border-slate-800 text-center">{report.totals.annPos}</td>
+              <td className="border border-slate-800"></td>
+            </tr>
+
+            <tr>
+              <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Class Teacher's Remarks and Signature</td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={5} className="border border-slate-800"></td>
+            </tr>
+
+            <tr>
+              <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Parent's Signature</td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={4} className="border border-slate-800"></td>
+              <td colSpan={5} className="border border-slate-800"></td>
+            </tr>
+          </tbody>
         </table>
 
-        {/* Remarks & Signatures Grid */}
-        <div className="grid grid-cols-2 gap-4 text-xs mt-4">
-          <div className="border border-slate-300 rounded p-3 bg-slate-50/50">
-            <div className="font-bold text-slate-800 uppercase text-[10px] mb-1">
-              Disciplinary & Conduct Assessment:
-            </div>
-            <p className="text-slate-700 italic">"{studentReport.conductRemark}"</p>
-            <div className="mt-4 pt-4 border-t border-slate-200 flex justify-between items-end text-[11px]">
-              <div>
-                <span className="text-slate-500">Dean of Discipline:</span>
-                <div className="font-semibold text-slate-800 mt-1">Fr. Jean Baptiste N.</div>
+        {/* Grading Scale (Official 7-band TTC Scale) */}
+        <table className="w-full border-collapse border border-slate-800 text-[9px] mb-3">
+          <tbody>
+            <tr>
+              <td rowSpan={2} className="border border-slate-800 px-2 py-1 font-bold w-24">Grading Scale</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">80-100</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">75-79</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">70-74</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">65-69</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">60-64</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">50-59</td>
+              <td className="border border-slate-800 px-1.5 py-0.5 text-center">0-49</td>
+            </tr>
+            <tr className="font-bold text-center">
+              <td className="border border-slate-800 px-1.5 py-0.5">A</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">B</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">C</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">D</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">E</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">S</td>
+              <td className="border border-slate-800 px-1.5 py-0.5">F</td>
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Decisions & Headmaster Block */}
+        <div className="border border-slate-800 p-3 grid grid-cols-3 gap-4 text-[9px] mb-2">
+          <div>
+            <div className="font-bold uppercase mb-1">FIRST DECISION</div>
+            {['Promoted', '2nd sitting', 'Repeated', 'Discontinued', 'Promoted elsewhere', 'Repeated elsewhere'].map((opt) => (
+              <div key={opt} className="flex items-center gap-1.5 leading-tight">
+                <span>{report.firstDecision === opt ? '☑' : '☐'}</span>
+                <span>{opt}</span>
               </div>
-              <div className="text-slate-400 font-mono">Signature: [Verified]</div>
-            </div>
+            ))}
           </div>
 
-          <div className="border border-slate-300 rounded p-3 bg-slate-50/50">
-            <div className="font-bold text-slate-800 uppercase text-[10px] mb-1">
-              College Principal Remarks & Decision:
-            </div>
-            <p className="text-slate-700 italic">"{studentReport.principalRemark}"</p>
-            <div className="mt-4 pt-4 border-t border-slate-200 flex justify-between items-end text-[11px]">
-              <div>
-                <span className="text-slate-500">College Principal:</span>
-                <div className="font-semibold text-slate-800 mt-1">Fr. Innocent R.</div>
+          <div>
+            <div className="font-bold uppercase mb-1">FINAL DECISION</div>
+            {['Promoted', 'Promoted after re-assessment', '2nd sitting', 'Advised to repeat', 'Discontinued'].map((opt) => (
+              <div key={opt} className="flex items-center gap-1.5 leading-tight">
+                <span>{report.finalDecision === opt ? '☑' : '☐'}</span>
+                <span>{opt}</span>
               </div>
-              <div className="text-center">
-                <div className="w-12 h-12 rounded-full border-2 border-emerald-800 flex items-center justify-center text-[8px] font-black uppercase text-emerald-800 rotate-[-12deg]">
-                  Official Stamp
-                </div>
-              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-col justify-between text-center">
+            <div className="text-left">{report.dateStr}</div>
+            <div>
+              <div className="font-bold mb-8">Headmaster</div>
+              <div className="font-bold">{report.headmaster}</div>
             </div>
           </div>
         </div>
 
-        {/* Footer date */}
-        <div className="mt-4 text-center text-[10px] text-slate-400 border-t border-slate-200 pt-2">
-          Issued at Save, Rwanda on {studentReport.issueDate} • Verification Code: <span className="font-mono font-bold">TTC-SAVE-2026-T1-001</span>
+        <div className="text-[8px] text-slate-500">
+          TTC SAVE — School Code: 221311 • Official Academic Management System
         </div>
       </div>
     </div>
