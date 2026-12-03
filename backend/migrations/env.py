@@ -5,7 +5,7 @@ import sys
 
 from sqlalchemy import pool
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import async_engine_from_config
+from sqlalchemy.ext.asyncio import create_async_engine
 
 from alembic import context
 
@@ -13,7 +13,7 @@ from alembic import context
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.core.config import settings
-from app.core.db import Base
+from app.core.db import Base, _prepare_async_db
 
 config = context.config
 
@@ -25,7 +25,7 @@ target_metadata = Base.metadata
 
 def get_url():
     # Use sync or async url; fall back to LOCAL_DATABASE_URL when running outside Docker
-    url = settings.DATABASE_URL
+    url = settings.DATABASE_URL_UNPOOLED or settings.DATABASE_URL
     if "@postgres:" in url and not os.path.exists("/.dockerenv") and settings.LOCAL_DATABASE_URL:
         url = settings.LOCAL_DATABASE_URL
     if url.startswith("postgresql+asyncpg://"):
@@ -34,7 +34,7 @@ def get_url():
 
 
 def run_migrations_offline() -> None:
-    url = get_url()
+    url, _ = _prepare_async_db(get_url())
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -59,13 +59,12 @@ def do_run_migrations(connection: Connection) -> None:
 
 
 async def run_async_migrations() -> None:
-    configuration = config.get_section(config.config_ini_section, {})
-    configuration["sqlalchemy.url"] = get_url()
+    url, connect_args = _prepare_async_db(get_url())
 
-    connectable = async_engine_from_config(
-        configuration,
-        prefix="sqlalchemy.",
+    connectable = create_async_engine(
+        url,
         poolclass=pool.NullPool,
+        connect_args=connect_args,
     )
 
     async with connectable.connect() as connection:
