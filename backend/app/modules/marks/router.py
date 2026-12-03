@@ -1,4 +1,4 @@
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
 import uuid
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,11 +15,17 @@ async def get_marks_grid(
     class_id: int = Query(...),
     subject_id: int = Query(...),
     period_id: int = Query(...),
+    assessment_id: Optional[uuid.UUID] = Query(None),
     current_user: CurrentUser = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     service = MarkService(db)
-    return await service.get_marks_grid(class_id=class_id, subject_id=subject_id, period_id=period_id)
+    return await service.get_marks_grid(
+        class_id=class_id,
+        subject_id=subject_id,
+        period_id=period_id,
+        assessment_id=assessment_id,
+    )
 
 
 @router.post("/batch", response_model=List[MarkCellResponse], status_code=status.HTTP_200_OK)

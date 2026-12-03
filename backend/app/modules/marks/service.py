@@ -13,7 +13,13 @@ class MarkService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_marks_grid(self, class_id: int, subject_id: int, period_id: int) -> Dict[str, Any]:
+    async def get_marks_grid(
+        self,
+        class_id: int,
+        subject_id: int,
+        period_id: int,
+        assessment_id: Optional[uuid.UUID] = None,
+    ) -> Dict[str, Any]:
         # Resolve period and term
         p_row = (
             await self.db.execute(
@@ -40,20 +46,39 @@ class MarkService:
         if not c_row or not s_row:
             raise NotFoundError("Class or Subject not found")
 
-        # Find existing assessment for (class_id, subject_id, period_id)
-        a_row = (
-            await self.db.execute(
-                text("""
-                    SELECT id, title, state::text AS state,
-                           CAST(max_mark AS FLOAT) AS max_mark,
-                           CAST(entry_max AS FLOAT) AS entry_max
-                    FROM assess.assessments
-                    WHERE class_id = :cid AND subject_id = :sid AND assessment_period_id = :pid
-                    LIMIT 1
-                """),
-                {"cid": class_id, "sid": subject_id, "pid": period_id},
-            )
-        ).mappings().first()
+        # Find existing assessment (either specific assessment_id or main period report assessment)
+        if assessment_id is not None:
+            a_row = (
+                await self.db.execute(
+                    text("""
+                        SELECT id, title, state::text AS state,
+                               CAST(max_mark AS FLOAT) AS max_mark,
+                               CAST(entry_max AS FLOAT) AS entry_max
+                        FROM assess.assessments
+                        WHERE id = :aid AND class_id = :cid AND subject_id = :sid
+                        LIMIT 1
+                    """),
+                    {"aid": assessment_id, "cid": class_id, "sid": subject_id},
+                )
+            ).mappings().first()
+            if not a_row:
+                raise NotFoundError(f"Assessment {assessment_id} not found for this class and subject")
+        else:
+            a_row = (
+                await self.db.execute(
+                    text("""
+                        SELECT id, title, state::text AS state,
+                               CAST(max_mark AS FLOAT) AS max_mark,
+                               CAST(entry_max AS FLOAT) AS entry_max
+                        FROM assess.assessments
+                        WHERE class_id = :cid AND subject_id = :sid AND assessment_period_id = :pid
+                          AND (origin = 'TEMPLATE' OR assessment_type = 'PERIODIC')
+                        ORDER BY (origin = 'TEMPLATE') DESC, created_at ASC
+                        LIMIT 1
+                    """),
+                    {"cid": class_id, "sid": subject_id, "pid": period_id},
+                )
+            ).mappings().first()
 
         if not a_row:
             # Resolve template column max_mark if available, else default 100

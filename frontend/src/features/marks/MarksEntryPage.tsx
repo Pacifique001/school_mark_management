@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AssessmentWorkflowBadge } from './AssessmentWorkflowBadge';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -14,6 +14,11 @@ import {
   Unlock,
   Calculator,
   AlertCircle,
+  Plus,
+  Clock,
+  Trash2,
+  ListChecks,
+  Sliders,
 } from 'lucide-react';
 
 interface ClassOption {
@@ -53,6 +58,27 @@ interface StudentMark {
   hasWarning?: boolean;
 }
 
+interface ExtraTestItem {
+  id: string;
+  class_id: number;
+  subject_id: number;
+  assessment_period_id: number | null;
+  title: string;
+  assessment_type: string;
+  max_mark: number;
+  held_on: string | null;
+  conducted_at: string | null;
+  state: string;
+  marks_count: number;
+  enrolled_count: number;
+}
+
+const getDefaultLocalDateTime = () => {
+  const now = new Date();
+  const offset = now.getTimezoneOffset() * 60000;
+  return new Date(now.getTime() - offset).toISOString().slice(0, 16);
+};
+
 export const MarksEntryPage: React.FC = () => {
   const { hasPermission, hasRole } = useAuth();
   const [searchParams] = useSearchParams();
@@ -79,6 +105,17 @@ export const MarksEntryPage: React.FC = () => {
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState('');
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
+
+  // Class Quizzes & Tests Pool
+  const [entryMode, setEntryMode] = useState<'REPORT' | 'QUIZ'>('REPORT');
+  const [quizPool, setQuizPool] = useState<ExtraTestItem[]>([]);
+  const [selectedQuizId, setSelectedQuizId] = useState<string>('');
+  const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
+  const [quizTitle, setQuizTitle] = useState('');
+  const [quizType, setQuizType] = useState('QUIZ');
+  const [quizMaxMark, setQuizMaxMark] = useState('10');
+  const [quizConductedAt, setQuizConductedAt] = useState(getDefaultLocalDateTime());
+  const [creatingQuiz, setCreatingQuiz] = useState(false);
 
   // Load metadata (periods, and either teacher's assignments or all classes/subjects)
   useEffect(() => {
@@ -148,15 +185,44 @@ export const MarksEntryPage: React.FC = () => {
     }
   }, [selectedClassId, availableSubjects, selectedSubjectId]);
 
-  // Load marks grid whenever class, subject, or period changes
+  // Load quizzes/tests pool for current class, subject, and period
+  const loadQuizPool = useCallback(async () => {
+    if (!selectedClassId || !selectedSubjectId || !selectedPeriodId) return;
+    try {
+      const list = await apiRequest<ExtraTestItem[]>(
+        `/test-pool?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}`
+      );
+      setQuizPool(list);
+      setSelectedQuizId((prev) => (prev && list.some((q) => q.id === prev) ? prev : list[0]?.id || ''));
+    } catch {
+      setQuizPool([]);
+    }
+  }, [selectedClassId, selectedSubjectId, selectedPeriodId]);
+
+  useEffect(() => {
+    loadQuizPool();
+  }, [loadQuizPool]);
+
+  // Load marks grid whenever class, subject, period, mode, or selected quiz changes
   const loadGrid = useCallback(async () => {
     if (!selectedClassId || !selectedSubjectId || !selectedPeriodId) {
+      setLoading(false);
+      return;
+    }
+    if (entryMode === 'QUIZ' && !selectedQuizId) {
+      setAssessmentId(null);
+      setMarks([]);
       setLoading(false);
       return;
     }
     setLoading(true);
     setErrorMsg(null);
     try {
+      const url =
+        entryMode === 'QUIZ' && selectedQuizId
+          ? `/marks/grid?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}&assessment_id=${selectedQuizId}`
+          : `/marks/grid?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}`;
+
       const data = await apiRequest<{
         assessment_id: string | null;
         title: string;
@@ -164,7 +230,7 @@ export const MarksEntryPage: React.FC = () => {
         max_mark: number;
         entry_max: number | null;
         students: any[];
-      }>(`/marks/grid?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}`);
+      }>(url);
 
       setAssessmentId(data.assessment_id);
       setWorkflowState(data.state || 'DRAFT');
@@ -187,7 +253,7 @@ export const MarksEntryPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [selectedClassId, selectedSubjectId, selectedPeriodId]);
+  }, [selectedClassId, selectedSubjectId, selectedPeriodId, entryMode, selectedQuizId]);
 
   useEffect(() => {
     loadGrid();
@@ -249,12 +315,64 @@ export const MarksEntryPage: React.FC = () => {
           })),
         }),
       });
-      setSaveSuccess('Marks saved to PostgreSQL successfully.');
+      setSaveSuccess(
+        entryMode === 'QUIZ'
+          ? 'Quiz/test marks saved to PostgreSQL successfully.'
+          : 'Marks saved to PostgreSQL successfully.'
+      );
       await loadGrid();
+      if (entryMode === 'QUIZ') {
+        await loadQuizPool();
+      }
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to save marks');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleCreateQuiz = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!quizTitle.trim() || !selectedClassId || !selectedSubjectId || !selectedPeriodId) return;
+    setCreatingQuiz(true);
+    setErrorMsg(null);
+    try {
+      const created = await apiRequest<ExtraTestItem>('/test-pool', {
+        method: 'POST',
+        body: JSON.stringify({
+          class_id: selectedClassId,
+          subject_id: selectedSubjectId,
+          period_id: selectedPeriodId,
+          title: quizTitle.trim(),
+          assessment_type: quizType,
+          max_mark: Number(quizMaxMark) || 10,
+          conducted_at: quizConductedAt ? new Date(quizConductedAt).toISOString() : undefined,
+        }),
+      });
+      setIsQuizModalOpen(false);
+      setQuizTitle('');
+      setQuizMaxMark('10');
+      setQuizConductedAt(getDefaultLocalDateTime());
+      await loadQuizPool();
+      setEntryMode('QUIZ');
+      setSelectedQuizId(created.id);
+      setSaveSuccess(`Recorded "${created.title}" — you can now enter student marks below.`);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to record quiz/test');
+    } finally {
+      setCreatingQuiz(false);
+    }
+  };
+
+  const handleDeleteQuiz = async (quizId: string, title: string) => {
+    if (!confirm(`Delete "${title}" and its entered marks?`)) return;
+    setErrorMsg(null);
+    try {
+      await apiRequest(`/test-pool/${quizId}`, { method: 'DELETE' });
+      setSaveSuccess(`Deleted "${title}".`);
+      await loadQuizPool();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to delete quiz/test');
     }
   };
 
@@ -426,6 +544,130 @@ export const MarksEntryPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Mode Switcher: Period Report Marks vs Class Quizzes & Tests */}
+      <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setEntryMode('REPORT')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                entryMode === 'REPORT'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Period Report Marks (DOS)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setEntryMode('QUIZ')}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                entryMode === 'QUIZ'
+                  ? 'bg-emerald-700 text-white shadow-xs'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <ListChecks className="w-4 h-4" />
+              <span>Class Quizzes & Tests ({quizPool.length})</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setQuizConductedAt(getDefaultLocalDateTime());
+                setIsQuizModalOpen(true);
+              }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Record Quiz / Test</span>
+            </button>
+            <Link
+              to={`/selections?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}`}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold transition-colors"
+            >
+              <Sliders className="w-4 h-4" />
+              <span>Pick & Average for DOS Report</span>
+            </Link>
+          </div>
+        </div>
+
+        {entryMode === 'QUIZ' && (
+          <div className="mt-4 pt-4 border-t border-slate-100">
+            {quizPool.length === 0 ? (
+              <div className="text-center py-6 bg-slate-50 rounded-lg border border-dashed border-slate-300">
+                <p className="text-sm font-semibold text-slate-700">No class quizzes or tests recorded yet for this period.</p>
+                <p className="text-xs text-slate-500 mt-1">
+                  Click <strong>Record Quiz / Test</strong> to log quizzes or tests with the date & time they were done, then enter marks for each student.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                {quizPool.map((q) => {
+                  const isSelected = q.id === selectedQuizId;
+                  const dtLabel = q.conducted_at
+                    ? new Date(q.conducted_at).toLocaleString([], {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : q.held_on || 'No date';
+                  return (
+                    <div
+                      key={q.id}
+                      onClick={() => setSelectedQuizId(q.id)}
+                      className={`cursor-pointer rounded-xl border p-3 transition-all ${
+                        isSelected
+                          ? 'border-emerald-600 bg-emerald-50/70 ring-1 ring-emerald-500'
+                          : 'border-slate-200 bg-white hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-800 text-white text-[10px] font-bold">
+                              {q.assessment_type}
+                            </span>
+                            <span className="text-xs font-mono font-bold text-emerald-700">/ {q.max_mark}</span>
+                          </div>
+                          <div className="font-bold text-slate-900 text-sm mt-1">{q.title}</div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteQuiz(q.id, q.title);
+                          }}
+                          className="p-1 text-slate-400 hover:text-red-600 rounded"
+                          title="Delete quiz/test"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="mt-2 flex items-center justify-between text-[11px] text-slate-500">
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {dtLabel}
+                        </span>
+                        <span className="font-semibold text-slate-700">
+                          {q.marks_count}/{q.enrolled_count} marks
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {isLocked && (
         <div className="mb-4 p-3 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-xs flex items-center gap-2 font-medium">
           <Lock className="w-4 h-4 text-slate-500" />
@@ -571,6 +813,92 @@ export const MarksEntryPage: React.FC = () => {
                   className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
                 >
                   Authorize Reopen
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Record New Quiz / Test Modal */}
+      {isQuizModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md p-6">
+            <h3 className="font-bold text-slate-900 text-base mb-1">Record Class Quiz / Test</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Log a quiz, test, or assignment for this class, subject, and period with the exact date and time it was done.
+            </p>
+            <form onSubmit={handleCreateQuiz} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Title</label>
+                <input
+                  type="text"
+                  required
+                  value={quizTitle}
+                  onChange={(e) => setQuizTitle(e.target.value)}
+                  placeholder="e.g. Quiz 1: Quadratic Equations"
+                  className="w-full p-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Type</label>
+                  <select
+                    value={quizType}
+                    onChange={(e) => setQuizType(e.target.value)}
+                    className="w-full p-2.5 text-sm border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="QUIZ">Quiz</option>
+                    <option value="TEST">Test</option>
+                    <option value="CAT">CAT</option>
+                    <option value="ASSIGNMENT">Assignment</option>
+                    <option value="PRACTICAL">Practical</option>
+                    <option value="PROJECT">Project</option>
+                    <option value="ORAL">Oral</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Max Mark</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="1000"
+                    step="0.5"
+                    required
+                    value={quizMaxMark}
+                    onChange={(e) => setQuizMaxMark(e.target.value)}
+                    className="w-full p-2.5 text-sm border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Date & Time Done</label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={quizConductedAt}
+                  onChange={(e) => setQuizConductedAt(e.target.value)}
+                  className="w-full p-2.5 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setIsQuizModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingQuiz}
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  {creatingQuiz ? 'Saving...' : 'Create & Enter Marks'}
                 </button>
               </div>
             </form>
