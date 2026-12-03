@@ -2,12 +2,14 @@
 TTC SAVE Academic Marks Management System
 CLI Tool: seed_marks_demo.py
 
-Seeds anonymised sample students into 1 MSE A and 2 LE A, plus sample marks across
-Periodic Report 1, Periodic Report 2, Periodic Report 3, and End-of-Term Exam so
-teachers and DOS can test period-based marks loading, editing, and filtering.
+Seeds distinct anonymised student rosters for all classes across Years 1-3,
+and populates distinct, varied marks per class, subject, and period
+(Periodic Report 1, Periodic Report 2, Periodic Report 3, and End-of-Term Exam)
+so switching classes, subjects, or periods visibly changes both students and marks.
 """
 
 import asyncio
+import hashlib
 import os
 import sys
 import uuid
@@ -19,92 +21,130 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspa
 from app.core.db import AsyncSessionLocal
 
 
-SAMPLE_STUDENTS_1_MSE_A = [
-    ("TTC/DEMO/101", "STUDENT Demo 01", "F"),
-    ("TTC/DEMO/102", "STUDENT Demo 02", "M"),
-    ("TTC/DEMO/103", "STUDENT Demo 03", "M"),
-    ("TTC/DEMO/104", "STUDENT Demo 04", "F"),
-    ("TTC/DEMO/105", "STUDENT Demo 05", "M"),
-    ("TTC/DEMO/106", "STUDENT Demo 06", "F"),
-    ("TTC/DEMO/107", "STUDENT Demo 07", "M"),
-    ("TTC/DEMO/108", "STUDENT Demo 08", "F"),
+FIRST_NAMES = [
+    ("UWASE", "F"),
+    ("MUGISHA", "M"),
+    ("INGABIRE", "F"),
+    ("HABIMANA", "M"),
+    ("MUTUYIMANA", "F"),
+    ("NIYOMUGABO", "M"),
 ]
 
-SAMPLE_STUDENTS_2_LE_A = [
-    ("TTC/DEMO/201", "STUDENT Demo 09", "F"),
-    ("TTC/DEMO/202", "STUDENT Demo 10", "M"),
-    ("TTC/DEMO/203", "STUDENT Demo 11", "F"),
-    ("TTC/DEMO/204", "STUDENT Demo 12", "M"),
-    ("TTC/DEMO/205", "STUDENT Demo 13", "F"),
-]
+GIVEN_NAMES = ["Alice", "Jean", "Claire", "Eric", "Chantal", "Olivier"]
+
+
+def _deterministic_score(class_id: int, subject_id: int, period_id: int, stu_idx: int, max_mark: float) -> Decimal:
+    seed_str = f"{class_id}:{subject_id}:{period_id}:{stu_idx}".encode("utf-8")
+    digest = int(hashlib.sha256(seed_str).hexdigest()[:8], 16)
+    # Produce varied scores between 48% and 96% of max_mark
+    pct = 0.48 + (digest % 49) / 100.0
+    raw = round(max_mark * pct, 1)
+    if raw > max_mark:
+        raw = max_mark
+    return Decimal(str(raw))
 
 
 async def seed_demo():
-    print("Seeding anonymised demo students and period marks...")
+    print("Seeding distinct anonymised student rosters across Years 1-3 and varied period marks...")
     async with AsyncSessionLocal() as session:
-        # Resolve periods
         p_rows = (
-            await session.execute(text("SELECT id, term_id, label FROM acad.assessment_periods ORDER BY id"))
+            await session.execute(text("SELECT id, term_id, label, sequence FROM acad.assessment_periods ORDER BY id"))
         ).mappings().all()
         if not p_rows:
             raise RuntimeError("No assessment periods found. Run `python -m app.cli.seed_dev` first.")
 
-        # Resolve classes
-        c_1mse = (
-            await session.execute(text("SELECT id FROM acad.classes WHERE display_name = '1 MSE A' LIMIT 1"))
-        ).scalar()
-        c_2le = (
-            await session.execute(text("SELECT id FROM acad.classes WHERE display_name = '2 LE A' LIMIT 1"))
-        ).scalar()
+        classes = (
+            await session.execute(text("SELECT id, display_name, level_id FROM acad.classes ORDER BY level_id, id"))
+        ).mappings().all()
 
-        # Resolve subjects
-        s_math = (await session.execute(text("SELECT id FROM acad.subjects WHERE code = 'MATH' LIMIT 1"))).scalar()
-        s_crep = (await session.execute(text("SELECT id FROM acad.subjects WHERE code = 'CREP_MUSIC' LIMIT 1"))).scalar()
+        class_enrollments = {}
+        students_created = 0
 
-        async def ensure_students(class_id: int, items):
-            enr_ids = []
-            for adm, fname, gen in items:
-                sid = (
-                    await session.execute(text("SELECT id FROM people.students WHERE admission_no = :adm"), {"adm": adm})
-                ).scalar()
-                if not sid:
-                    sid = uuid.uuid4()
-                    await session.execute(
-                        text("""
-                            INSERT INTO people.students (id, admission_no, full_name, gender, status)
-                            VALUES (:id, :adm, :fn, :gen, 'ACTIVE')
-                        """),
-                        {"id": sid, "adm": adm, "fn": fname, "gen": gen},
-                    )
-                eid = (
-                    await session.execute(
-                        text("SELECT id FROM people.enrollments WHERE student_id = :sid AND class_id = :cid"),
-                        {"sid": sid, "cid": class_id},
-                    )
-                ).scalar()
-                if not eid:
-                    eid = uuid.uuid4()
-                    await session.execute(
-                        text("""
-                            INSERT INTO people.enrollments (id, student_id, class_id, status, joined_on)
-                            VALUES (:id, :sid, :cid, 'ACTIVE', CURRENT_DATE)
-                        """),
-                        {"id": eid, "sid": sid, "cid": class_id},
-                    )
-                enr_ids.append(eid)
-            return enr_ids
-
-        async def seed_period_marks(class_id: int, subject_id: int, enr_ids, base_score: float, max_mark: float):
-            ta_id = (
+        for c in classes:
+            cid = c["id"]
+            cname = c["display_name"]
+            existing_enr = (
                 await session.execute(
-                    text("SELECT id FROM people.teacher_assignments WHERE class_id = :cid AND subject_id = :sid LIMIT 1"),
-                    {"cid": class_id, "sid": subject_id},
+                    text("SELECT id FROM people.enrollments WHERE class_id = :cid AND status = 'ACTIVE' ORDER BY joined_on, id"),
+                    {"cid": cid},
                 )
-            ).scalar()
-            if not ta_id:
-                return
+            ).scalars().all()
 
-            for idx_p, p in enumerate(p_rows):
+            enr_ids = list(existing_enr)
+            if len(enr_ids) < 5:
+                for idx in range(len(enr_ids), 5):
+                    surname, gender = FIRST_NAMES[(cid + idx) % len(FIRST_NAMES)]
+                    given = GIVEN_NAMES[(cid * 2 + idx) % len(GIVEN_NAMES)]
+                    adm = f"TTC/{cname.replace(' ', '')}/{idx + 1:03d}"
+                    full_name = f"{surname} {given} ({cname})"
+
+                    sid = (
+                        await session.execute(text("SELECT id FROM people.students WHERE admission_no = :adm"), {"adm": adm})
+                    ).scalar()
+                    if not sid:
+                        sid = uuid.uuid4()
+                        await session.execute(
+                            text("""
+                                INSERT INTO people.students (id, admission_no, full_name, surname, given_names, gender, status)
+                                VALUES (:id, :adm, :fn, :sur, :giv, :gen, 'ACTIVE')
+                            """),
+                            {"id": sid, "adm": adm, "fn": full_name, "sur": surname, "giv": given, "gen": gender},
+                        )
+                        students_created += 1
+
+                    eid = (
+                        await session.execute(
+                            text("SELECT id FROM people.enrollments WHERE student_id = :sid AND class_id = :cid"),
+                            {"sid": sid, "cid": cid},
+                        )
+                    ).scalar()
+                    if not eid:
+                        eid = uuid.uuid4()
+                        await session.execute(
+                            text("""
+                                INSERT INTO people.enrollments (id, student_id, class_id, status, joined_on)
+                                VALUES (:id, :sid, :cid, 'ACTIVE', CURRENT_DATE)
+                            """),
+                            {"id": eid, "sid": sid, "cid": cid},
+                        )
+                    enr_ids.append(eid)
+
+            class_enrollments[cid] = enr_ids
+
+        # Seed varied marks for every teacher assignment across all periods
+        assignments = (
+            await session.execute(
+                text("""
+                    SELECT DISTINCT ON (ta.class_id, ta.subject_id)
+                           ta.id AS ta_id, ta.class_id, ta.subject_id, s.code AS subject_code
+                    FROM people.teacher_assignments ta
+                    JOIN acad.subjects s ON s.id = ta.subject_id
+                    ORDER BY ta.class_id, ta.subject_id
+                """)
+            )
+        ).mappings().all()
+
+        marks_upserted = 0
+        for a in assignments:
+            cid = a["class_id"]
+            sid = a["subject_id"]
+            enr_ids = class_enrollments.get(cid, [])
+            if not enr_ids:
+                continue
+
+            # Pick a realistic max_mark by subject code
+            scode = a["subject_code"]
+            if scode in ("MATH", "PHY", "CHEM", "BIO"):
+                max_mark = 70.0
+            elif scode in ("FOE", "SOS", "HIST", "GEO", "ECON"):
+                max_mark = 50.0
+            elif scode in ("ENT", "PES", "REL"):
+                max_mark = 20.0
+            else:
+                max_mark = 40.0
+
+            for p in p_rows:
+                pid = p["id"]
                 aid = (
                     await session.execute(
                         text("""
@@ -112,9 +152,10 @@ async def seed_demo():
                             WHERE class_id = :cid AND subject_id = :sid AND assessment_period_id = :pid
                             LIMIT 1
                         """),
-                        {"cid": class_id, "sid": subject_id, "pid": p["id"]},
+                        {"cid": cid, "sid": sid, "pid": pid},
                     )
                 ).scalar()
+
                 if not aid:
                     aid = uuid.uuid4()
                     await session.execute(
@@ -130,37 +171,41 @@ async def seed_demo():
                         """),
                         {
                             "id": aid,
-                            "title": f"{p['label']}",
-                            "cid": class_id,
+                            "title": f"{scode} — {p['label']}",
+                            "cid": cid,
                             "tid": p["term_id"],
-                            "pid": p["id"],
-                            "sid": subject_id,
-                            "taid": ta_id,
+                            "pid": pid,
+                            "sid": sid,
+                            "taid": a["ta_id"],
                             "max_mark": Decimal(str(max_mark)),
                         },
                     )
 
                 for idx_s, eid in enumerate(enr_ids):
-                    val = Decimal(str(round(min(max_mark, base_score + idx_p * 2.5 - idx_s * 1.5), 1)))
-                    await session.execute(
-                        text("""
-                            INSERT INTO assess.marks (assessment_id, enrollment_id, entered_value, score, flag)
-                            VALUES (:aid, :eid, :val, :val, 'PRESENT')
-                            ON CONFLICT (assessment_id, enrollment_id) DO NOTHING
-                        """),
-                        {"aid": aid, "eid": eid, "val": val},
-                    )
-
-        if c_1mse and s_math:
-            e1 = await ensure_students(c_1mse, SAMPLE_STUDENTS_1_MSE_A)
-            await seed_period_marks(c_1mse, s_math, e1, base_score=54.0, max_mark=70.0)
-
-        if c_2le and s_crep:
-            e2 = await ensure_students(c_2le, SAMPLE_STUDENTS_2_LE_A)
-            await seed_period_marks(c_2le, s_crep, e2, base_score=32.0, max_mark=40.0)
+                    # Leave 1 occasional absent student in PR2 for realism
+                    if p["sequence"] == 2 and idx_s == 4 and (cid + sid) % 3 == 0:
+                        await session.execute(
+                            text("""
+                                INSERT INTO assess.marks (assessment_id, enrollment_id, entered_value, score, flag)
+                                VALUES (:aid, :eid, NULL, NULL, 'ABSENT')
+                                ON CONFLICT (assessment_id, enrollment_id) DO NOTHING
+                            """),
+                            {"aid": aid, "eid": eid},
+                        )
+                    else:
+                        val = _deterministic_score(cid, sid, pid, idx_s, max_mark)
+                        await session.execute(
+                            text("""
+                                INSERT INTO assess.marks (assessment_id, enrollment_id, entered_value, score, flag)
+                                VALUES (:aid, :eid, :val, :val, 'PRESENT')
+                                ON CONFLICT (assessment_id, enrollment_id) DO NOTHING
+                            """),
+                            {"aid": aid, "eid": eid, "val": val},
+                        )
+                    marks_upserted += 1
 
         await session.commit()
-        print("Done! Anonymised demo students and period marks seeded.")
+        print(f"Done! Classes populated: {len(classes)}, New students created: {students_created}, Period marks ensured: {marks_upserted}")
 
 
 if __name__ == "__main__":
