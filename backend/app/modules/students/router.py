@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.core.deps import CurrentUser, get_current_user, require
-from app.core.pagination import PaginatedResponse
+from app.core.pagination import PaginatedResponse, PageParams
 from .schemas import (
     StudentCreateRequest,
     StudentUpdateRequest,
@@ -43,7 +43,7 @@ async def list_students(
         limit=page_size,
         offset=offset,
     )
-    return PaginatedResponse.create(items=items, total=total, page=page, page_size=page_size)
+    return PaginatedResponse.create(items=items, total=total, params=PageParams(page=page, page_size=page_size))
 
 
 @router.get("/{student_id}", response_model=StudentResponse)
