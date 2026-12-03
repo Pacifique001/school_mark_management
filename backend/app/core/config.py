@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     SCHOOL_NAME: str = "TTC SAVE"
     ACADEMIC_YEAR: str = "2026/2027"
 
+    # CORS (comma-separated URLs, e.g. https://ttc-save.vercel.app)
+    CORS_ORIGINS: str = ""
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",

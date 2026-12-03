@@ -321,6 +321,7 @@ CREATE TABLE IF NOT EXISTS assess.assessments (               -- periodic-report
   subject_id int NOT NULL REFERENCES acad.subjects,
   teacher_assignment_id uuid REFERENCES people.teacher_assignments,
   held_on date,
+  conducted_at timestamptz,
   max_mark numeric(6,2) NOT NULL CHECK (max_mark > 0),      -- frozen snapshot at generation/creation
   entry_max numeric(6,2),
   counts_in_total boolean NOT NULL DEFAULT true,            -- periodic sheet total (legacy behaviour)
