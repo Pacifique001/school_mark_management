@@ -21,7 +21,7 @@ class MarkCellResponse(BaseModel):
     score: Optional[Decimal] = None
     flag: str
     remarks: Optional[str] = None
-    created_at: datetime
+    created_at: Optional[datetime] = None
     updated_at: datetime
 
     model_config = ConfigDict(from_attributes=True)

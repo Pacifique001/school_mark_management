@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AssessmentWorkflowBadge } from './AssessmentWorkflowBadge';
 import { useAuth } from '@/features/auth/AuthContext';
+import { apiRequest } from '@/lib/api';
 import {
   Save,
   Send,
@@ -11,46 +13,185 @@ import {
   Lock,
   Unlock,
   Calculator,
+  AlertCircle,
 } from 'lucide-react';
 
+interface ClassOption {
+  id: number;
+  display_name: string;
+}
+
+interface SubjectOption {
+  id: number;
+  code: string;
+  name: string | null;
+}
+
+interface PeriodOption {
+  id: number;
+  label: string;
+  kind: string;
+}
+
+interface MyAssignment {
+  id: string;
+  class_id: number;
+  subject_id: number;
+  class_name: string;
+  subject_code: string;
+  subject_name: string | null;
+}
+
 interface StudentMark {
-  roll: number;
-  admissionNo: string;
-  name: string;
+  enrollment_id: string;
+  student_id: string;
+  admission_no: string | null;
+  full_name: string;
   enteredValue: string;
   flag: 'PRESENT' | 'ABSENT' | 'EXCUSED' | 'EXEMPT' | 'MALPRACTICE';
-  remarks?: string;
+  remarks: string;
   hasWarning?: boolean;
 }
 
 export const MarksEntryPage: React.FC = () => {
   const { hasPermission, hasRole } = useAuth();
+  const [searchParams] = useSearchParams();
+  const isTeacherOnly = hasRole('TEACHER') && !hasRole('DEAN_STUDIES') && !hasRole('ADMIN') && !hasRole('PRINCIPAL');
 
-  const [selectedClass, setSelectedClass] = useState('1 MSE A');
-  const [selectedPeriod, setSelectedPeriod] = useState('PR2');
-  const [selectedSubject, setSelectedSubject] = useState('MAT');
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [periods, setPeriods] = useState<PeriodOption[]>([]);
+  const [assignments, setAssignments] = useState<MyAssignment[]>([]);
 
-  const [workflowState, setWorkflowState] = useState<'DRAFT' | 'SUBMITTED' | 'VERIFIED' | 'APPROVED' | 'PUBLISHED'>('DRAFT');
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [selectedClassId, setSelectedClassId] = useState<number>(0);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number>(0);
+  const [selectedPeriodId, setSelectedPeriodId] = useState<number>(0);
+
+  const [assessmentId, setAssessmentId] = useState<string | null>(null);
+  const [workflowState, setWorkflowState] = useState<'NOT_ENTERED' | 'DRAFT' | 'SUBMITTED' | 'UNDER_REVIEW' | 'RETURNED' | 'VERIFIED' | 'APPROVED' | 'PUBLISHED'>('DRAFT');
+  const [maxMark, setMaxMark] = useState<number>(100);
+  const [entryMax, setEntryMax] = useState<number | null>(null);
+
+  const [marks, setMarks] = useState<StudentMark[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState('');
   const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
 
-  // Subject definition for MAT in 1 MSE A: max 70
-  const maxMark = selectedSubject === 'ENT' || selectedSubject === 'GS' || selectedSubject === 'ECE' ? 10 : (selectedSubject === 'ENG' || selectedSubject === 'KIN' || selectedSubject === 'FRE' || selectedSubject === 'ICT' ? 20 : (selectedSubject === 'FOE' ? 50 : 70));
-  const entryMax = selectedSubject === 'BIO' ? 30 : null;
+  // Load metadata (periods, and either teacher's assignments or all classes/subjects)
+  useEffect(() => {
+    const initMeta = async () => {
+      try {
+        const pList = await apiRequest<PeriodOption[]>('/periods');
+        setPeriods(pList);
+        if (pList.length > 0) setSelectedPeriodId(pList[0].id);
 
-  const [marks, setMarks] = useState<StudentMark[]>([
-    { roll: 1, admissionNo: 'TTC/2026/001', name: 'UWASE Alice', enteredValue: '62.5', flag: 'PRESENT' },
-    { roll: 2, admissionNo: 'TTC/2026/002', name: 'MUGISHA Jean de Dieu', enteredValue: '58.0', flag: 'PRESENT' },
-    { roll: 3, admissionNo: 'TTC/2026/003', name: 'HABIMANA Eric', enteredValue: '49,5', flag: 'PRESENT', hasWarning: true },
-    { roll: 4, admissionNo: 'TTC/2026/004', name: 'INGABIRE Marie Claire', enteredValue: '67.0', flag: 'PRESENT' },
-    { roll: 5, admissionNo: 'TTC/2026/005', name: 'KWIZERA Patrick', enteredValue: '', flag: 'ABSENT' },
-    { roll: 6, admissionNo: 'TTC/2026/006', name: 'MANZI Kevin', enteredValue: '42.0', flag: 'PRESENT' },
-    { roll: 7, admissionNo: 'TTC/2026/007', name: 'MUKESHIMANA Diane', enteredValue: '55.5', flag: 'PRESENT' },
-    { roll: 8, admissionNo: 'TTC/2026/008', name: 'MUTUYIMANA Chantal', enteredValue: '61.0', flag: 'PRESENT' },
-    { roll: 9, admissionNo: 'TTC/2026/009', name: 'NDAYISHIMIYE Claude', enteredValue: '38.0', flag: 'PRESENT' },
-    { roll: 10, admissionNo: 'TTC/2026/010', name: 'NIYOMUGABO Olivier', enteredValue: '52.0', flag: 'PRESENT' },
-  ]);
+        const paramClass = Number(searchParams.get('class_id') || '0');
+        const paramSubj = Number(searchParams.get('subject_id') || '0');
+
+        if (isTeacherOnly) {
+          const myAssigns = await apiRequest<MyAssignment[]>('/assignments/my');
+          setAssignments(myAssigns);
+          const uniqClasses: ClassOption[] = [];
+          const seenC = new Set<number>();
+          const uniqSubjs: SubjectOption[] = [];
+          const seenS = new Set<number>();
+          myAssigns.forEach((a) => {
+            if (!seenC.has(a.class_id)) {
+              seenC.add(a.class_id);
+              uniqClasses.push({ id: a.class_id, display_name: a.class_name });
+            }
+            if (!seenS.has(a.subject_id)) {
+              seenS.add(a.subject_id);
+              uniqSubjs.push({ id: a.subject_id, code: a.subject_code, name: a.subject_name });
+            }
+          });
+          setClasses(uniqClasses);
+          setSubjects(uniqSubjs);
+          if (paramClass && seenC.has(paramClass)) {
+            setSelectedClassId(paramClass);
+          } else if (uniqClasses.length > 0) {
+            setSelectedClassId(uniqClasses[0].id);
+          }
+          if (paramSubj && seenS.has(paramSubj)) {
+            setSelectedSubjectId(paramSubj);
+          } else if (myAssigns.length > 0) {
+            setSelectedSubjectId(myAssigns[0].subject_id);
+          }
+        } else {
+          const [cList, sList] = await Promise.all([
+            apiRequest<ClassOption[]>('/classes'),
+            apiRequest<SubjectOption[]>('/subjects'),
+          ]);
+          setClasses(cList);
+          setSubjects(sList);
+          setSelectedClassId(paramClass || (cList[0]?.id ?? 0));
+          setSelectedSubjectId(paramSubj || (sList[0]?.id ?? 0));
+        }
+      } catch (err: any) {
+        setErrorMsg(err.message || 'Failed to load assessment metadata');
+      }
+    };
+    initMeta();
+  }, [isTeacherOnly, searchParams]);
+
+  // Filter subjects for teacher based on selected class
+  const availableSubjects = isTeacherOnly && assignments.length > 0
+    ? subjects.filter((s) => assignments.some((a) => a.class_id === selectedClassId && a.subject_id === s.id))
+    : subjects;
+
+  useEffect(() => {
+    if (availableSubjects.length > 0 && !availableSubjects.some((s) => s.id === selectedSubjectId)) {
+      setSelectedSubjectId(availableSubjects[0].id);
+    }
+  }, [selectedClassId, availableSubjects, selectedSubjectId]);
+
+  // Load marks grid whenever class, subject, or period changes
+  const loadGrid = useCallback(async () => {
+    if (!selectedClassId || !selectedSubjectId || !selectedPeriodId) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const data = await apiRequest<{
+        assessment_id: string | null;
+        title: string;
+        state: any;
+        max_mark: number;
+        entry_max: number | null;
+        students: any[];
+      }>(`/marks/grid?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${selectedPeriodId}`);
+
+      setAssessmentId(data.assessment_id);
+      setWorkflowState(data.state || 'DRAFT');
+      setMaxMark(data.max_mark || 100);
+      setEntryMax(data.entry_max);
+      setMarks(
+        data.students.map((st) => ({
+          enrollment_id: st.enrollment_id,
+          student_id: st.student_id,
+          admission_no: st.admission_no,
+          full_name: st.full_name,
+          enteredValue: st.entered_value !== null && st.entered_value !== undefined ? String(st.entered_value) : '',
+          flag: st.flag || 'PRESENT',
+          remarks: st.comment || '',
+        }))
+      );
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to pull marks for selected period');
+      setMarks([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedClassId, selectedSubjectId, selectedPeriodId]);
+
+  useEffect(() => {
+    loadGrid();
+  }, [loadGrid]);
 
   const handleMarkChange = (index: number, val: string) => {
     const updated = [...marks];
@@ -69,7 +210,13 @@ export const MarksEntryPage: React.FC = () => {
     setMarks(updated);
   };
 
-  const isLocked = workflowState !== 'DRAFT';
+  const handleRemarksChange = (index: number, val: string) => {
+    const updated = [...marks];
+    updated[index].remarks = val;
+    setMarks(updated);
+  };
+
+  const isLocked = workflowState !== 'DRAFT' && workflowState !== 'NOT_ENTERED' && workflowState !== 'RETURNED';
 
   const validateScore = (val: string): { isValid: boolean; error?: string } => {
     if (!val || val.trim() === '') return { isValid: true };
@@ -81,314 +228,352 @@ export const MarksEntryPage: React.FC = () => {
     return { isValid: true };
   };
 
-  const handleSave = () => {
-    setSaveSuccess(true);
-    setTimeout(() => setSaveSuccess(false), 2500);
+  const handleSave = async () => {
+    if (!assessmentId) {
+      setErrorMsg('No active assessment cell found for this class/subject/period.');
+      return;
+    }
+    setSaving(true);
+    setErrorMsg(null);
+    setSaveSuccess(null);
+    try {
+      await apiRequest('/marks/batch', {
+        method: 'POST',
+        body: JSON.stringify({
+          assessment_id: assessmentId,
+          marks: marks.map((m) => ({
+            enrollment_id: m.enrollment_id,
+            entered_value: m.enteredValue.trim() === '' ? null : m.enteredValue.trim(),
+            flag: m.flag,
+            remarks: m.remarks.trim() || null,
+          })),
+        }),
+      });
+      setSaveSuccess('Marks saved to PostgreSQL successfully.');
+      await loadGrid();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to save marks');
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleSubmitToDos = () => {
-    setWorkflowState('SUBMITTED');
+  const handleWorkflowAction = async (action: 'submit' | 'verify' | 'return', body: any = {}) => {
+    if (!assessmentId) return;
+    setErrorMsg(null);
+    setSaveSuccess(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+      setSaveSuccess(`Assessment ${action}ed successfully.`);
+      await loadGrid();
+    } catch (err: any) {
+      setErrorMsg(err.message || `Failed to ${action} assessment`);
+    }
   };
 
-  const handleVerify = () => {
-    setWorkflowState('VERIFIED');
+  const handleReopenSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!reopenReason.trim() || !assessmentId) return;
+    setErrorMsg(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/reopen`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reopenReason.trim() }),
+      });
+      setIsReopenModalOpen(false);
+      setReopenReason('');
+      setSaveSuccess('Assessment formally reopened to DRAFT.');
+      await loadGrid();
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to reopen assessment');
+    }
   };
 
-  const handleReturn = () => {
-    setWorkflowState('DRAFT');
-  };
-
-  const handleReopen = () => {
-    if (!reopenReason.trim()) return;
-    setWorkflowState('DRAFT');
-    setIsReopenModalOpen(false);
-    setReopenReason('');
-  };
+  const hasInvalidErrors = marks.some((m) => !validateScore(m.enteredValue).isValid);
+  const enteredCount = marks.filter((m) => m.enteredValue.trim() !== '').length;
 
   return (
     <div>
       <PageHeader
-        title="Continuous Assessment Marks Entry"
-        description="Record and verify student marks with instant score boundary checks and workflow states."
-      />
+        title="Marks Entry & Verification"
+        description="Select a class, subject, and period to pull enrolled students and edit or verify marks."
+      >
+        <AssessmentWorkflowBadge state={workflowState === 'NOT_ENTERED' ? 'DRAFT' : (workflowState as any)} />
 
-      {/* Selectors & Scope Bar */}
+        {!isLocked && hasPermission('marks.enter') && (
+          <>
+            <button
+              onClick={handleSave}
+              disabled={hasInvalidErrors || saving || !assessmentId}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 font-semibold text-xs shadow-xs transition-colors disabled:opacity-50"
+            >
+              <Save className="w-4 h-4 text-emerald-700" />
+              <span>{saving ? 'Saving...' : 'Save Draft'}</span>
+            </button>
+            <button
+              onClick={() => handleWorkflowAction('submit')}
+              disabled={hasInvalidErrors || !assessmentId}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition-colors disabled:opacity-50"
+            >
+              <Send className="w-4 h-4" />
+              <span>Submit to DOS</span>
+            </button>
+          </>
+        )}
+
+        {workflowState === 'SUBMITTED' && hasPermission('marks.verify') && (
+          <>
+            <button
+              onClick={() => handleWorkflowAction('return', { comment: 'Returned by DOS for revision' })}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 font-semibold text-xs"
+            >
+              <RotateCcw className="w-4 h-4" />
+              <span>Return</span>
+            </button>
+            <button
+              onClick={() => handleWorkflowAction('verify')}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Verify Marks</span>
+            </button>
+          </>
+        )}
+
+        {isLocked && (hasRole('PRINCIPAL') || hasRole('DEAN_STUDIES') || hasRole('ADMIN')) && (
+          <button
+            onClick={() => setIsReopenModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 font-semibold text-xs"
+          >
+            <Unlock className="w-4 h-4" />
+            <span>Reopen (Audited)</span>
+          </button>
+        )}
+      </PageHeader>
+
+      {errorMsg && (
+        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {saveSuccess && (
+        <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+          <span>{saveSuccess}</span>
+        </div>
+      )}
+
+      {/* Selectors Bar */}
       <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200 mb-6 grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
         <div>
           <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Class Section</label>
           <select
-            value={selectedClass}
-            onChange={(e) => setSelectedClass(e.target.value)}
+            value={selectedClassId}
+            onChange={(e) => setSelectedClassId(Number(e.target.value))}
             className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
           >
-            <option value="1 MSE A">1 MSE A (Mathematics - Science)</option>
-            <option value="1 MSE B">1 MSE B</option>
-            <option value="1 ECDLPE A">1 ECDLPE A</option>
-            <option value="1 SSLE A">1 SSLE A</option>
-            <option value="2 SME A">2 SME A</option>
-            <option value="3 SME A">3 SME A</option>
+            {classes.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.display_name}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Subject / Course</label>
+          <select
+            value={selectedSubjectId}
+            onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
+            className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+          >
+            {availableSubjects.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.code} {s.name ? `— ${s.name}` : ''}
+              </option>
+            ))}
           </select>
         </div>
 
         <div>
           <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Assessment Period</label>
           <select
-            value={selectedPeriod}
-            onChange={(e) => setSelectedPeriod(e.target.value)}
+            value={selectedPeriodId}
+            onChange={(e) => setSelectedPeriodId(Number(e.target.value))}
             className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
           >
-            <option value="PR1">Periodic Report 1 (Oct)</option>
-            <option value="PR2">Periodic Report 2 (Nov)</option>
-            <option value="PR3">Periodic Report 3 (Dec)</option>
+            {periods.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label}
+              </option>
+            ))}
           </select>
         </div>
 
-        <div>
-          <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Subject</label>
-          <select
-            value={selectedSubject}
-            onChange={(e) => setSelectedSubject(e.target.value)}
-            className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
-          >
-            <option value="MAT">MAT — Mathematics (/70)</option>
-            <option value="PHY">PHY — Physics (/70)</option>
-            <option value="CHE">CHE — Chemistry (/70)</option>
-            <option value="BIO">BIO — Biology (/70, scale /30)</option>
-            <option value="ENG">ENG — English (/20)</option>
-            <option value="KIN">KIN — Kinyarwanda (/20)</option>
-            <option value="FOE">FOE — Foundations of Ed (/50)</option>
-          </select>
-        </div>
-
-        <div className="p-3 rounded-lg bg-emerald-50/70 border border-emerald-200">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-emerald-900">Max Mark:</span>
-            <span className="font-mono font-bold text-emerald-800 text-base">/{maxMark}</span>
-          </div>
-          {entryMax && (
-            <div className="text-[11px] text-emerald-700 font-semibold flex items-center gap-1 mt-0.5">
-              <Calculator className="w-3 h-3" />
-              Scale conversion: entered /{entryMax} $\to$ saved /{maxMark}
+        <div className="bg-slate-50 p-2.5 rounded-lg border border-slate-200 flex items-center justify-between">
+          <div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase">Max Mark</div>
+            <div className="text-base font-bold text-emerald-800 font-mono">
+              / {maxMark} {entryMax ? `(Entry / ${entryMax})` : ''}
             </div>
-          )}
+          </div>
+          <Calculator className="w-5 h-5 text-emerald-600" />
         </div>
       </div>
 
-      {/* Workflow Status Bar & Actions */}
-      <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <span className="text-xs font-semibold uppercase text-slate-500">Workflow State:</span>
-          <AssessmentWorkflowBadge state={workflowState} />
-          {isLocked && (
-            <span className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 flex items-center gap-1">
-              <Lock className="w-3 h-3" />
-              Marks Locked (Audited reopen required to edit)
-            </span>
-          )}
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {!isLocked && (
-            <>
-              <button
-                onClick={handleSave}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors"
-              >
-                <Save className="w-3.5 h-3.5 text-slate-500" />
-                <span>Save Draft</span>
-              </button>
-              <button
-                onClick={handleSubmitToDos}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition-colors"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Submit to DOS</span>
-              </button>
-            </>
-          )}
-
-          {workflowState === 'SUBMITTED' && (hasPermission('marks.verify') || hasRole('DEAN_STUDIES') || hasRole('ADMIN')) && (
-            <>
-              <button
-                onClick={handleReturn}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold transition-colors"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>Return to Teacher</span>
-              </button>
-              <button
-                onClick={handleVerify}
-                className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition-colors"
-              >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Verify Marks</span>
-              </button>
-            </>
-          )}
-
-          {isLocked && (hasPermission('results.reopen') || hasRole('DEAN_STUDIES') || hasRole('PRINCIPAL') || hasRole('ADMIN')) && (
-            <button
-              onClick={() => setIsReopenModalOpen(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold transition-colors"
-            >
-              <Unlock className="w-3.5 h-3.5" />
-              <span>Reopen Assessment</span>
-            </button>
-          )}
-        </div>
-      </div>
-
-      {saveSuccess && (
-        <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>Marks successfully saved. Audit log recorded.</span>
+      {isLocked && (
+        <div className="mb-4 p-3 rounded-lg bg-slate-100 border border-slate-300 text-slate-700 text-xs flex items-center gap-2 font-medium">
+          <Lock className="w-4 h-4 text-slate-500" />
+          <span>
+            This assessment is in <strong>{workflowState}</strong> state. Marks cannot be edited directly without formal reopening.
+          </span>
         </div>
       )}
 
-      {/* Marks Table */}
-      <div className="bg-white rounded-xl shadow-xs border border-slate-200 overflow-hidden">
+      {/* Marks Entry Grid */}
+      <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div className="p-3 px-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs text-slate-600">
+          <span>
+            Showing <strong>{marks.length}</strong> enrolled students ({enteredCount} entered)
+          </span>
+          <span className="font-mono text-slate-500">Comma decimals (e.g. "28,43") auto-normalise</span>
+        </div>
+
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm border-collapse">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-xs border-b border-slate-200 font-semibold">
-              <tr>
-                <th className="py-3 px-4 w-14 text-center">Roll</th>
-                <th className="py-3 px-4 w-36">Admission No</th>
-                <th className="py-3 px-4">Student Name</th>
-                <th className="py-3 px-4 w-36 text-center">Attendance Flag</th>
-                <th className="py-3 px-4 w-44 text-right">Raw Mark (/{entryMax ?? maxMark})</th>
-                {entryMax && <th className="py-3 px-4 w-32 text-right">Recorded (/{maxMark})</th>}
-                <th className="py-3 px-4 w-32 text-center">Status</th>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
+                <th className="py-2.5 px-4 w-12 text-center">#</th>
+                <th className="py-2.5 px-4 w-32">Admission No</th>
+                <th className="py-2.5 px-4">Student Name</th>
+                <th className="py-2.5 px-4 w-36 text-center">Mark (/ {entryMax ?? maxMark})</th>
+                <th className="py-2.5 px-4 w-36">Attendance Flag</th>
+                <th className="py-2.5 px-4">Claim / Remark Note</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
-              {marks.map((s, idx) => {
-                const validation = validateScore(s.enteredValue);
-                const hasScore = s.enteredValue.trim() !== '';
-                const scaledScore = hasScore && entryMax ? ((parseFloat(s.enteredValue.replace(',', '.')) / entryMax) * maxMark).toFixed(1) : null;
-
-                return (
-                  <tr key={s.admissionNo} className="hover:bg-slate-50/70 transition-colors">
-                    <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-600">{s.roll}</td>
-                    <td className="py-2.5 px-4 font-mono font-semibold text-emerald-800">{s.admissionNo}</td>
-                    <td className="py-2.5 px-4 font-medium text-slate-900">{s.name}</td>
-                    <td className="py-2.5 px-4 text-center">
-                      <select
-                        disabled={isLocked}
-                        value={s.flag}
-                        onChange={(e) => handleFlagChange(idx, e.target.value)}
-                        className="text-xs p-1 rounded-sm border border-slate-300 bg-white font-medium text-slate-700 disabled:bg-slate-100"
-                      >
-                        <option value="PRESENT">PRESENT</option>
-                        <option value="ABSENT">ABSENT</option>
-                        <option value="EXCUSED">EXCUSED</option>
-                        <option value="EXEMPT">EXEMPT</option>
-                        <option value="MALPRACTICE">MALPRACTICE</option>
-                      </select>
-                    </td>
-                    <td className="py-2.5 px-4 text-right">
-                      {s.flag === 'PRESENT' ? (
-                        <div className="relative inline-block w-28">
+            <tbody className="divide-y divide-slate-100 text-sm">
+              {loading ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                    Loading students & marks for selected period...
+                  </td>
+                </tr>
+              ) : marks.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-400">
+                    No enrolled students found in this class yet.
+                  </td>
+                </tr>
+              ) : (
+                marks.map((m, idx) => {
+                  const valCheck = validateScore(m.enteredValue);
+                  return (
+                    <tr key={m.enrollment_id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-2 px-4 text-center font-mono text-xs text-slate-500">{idx + 1}</td>
+                      <td className="py-2 px-4 font-mono text-xs text-emerald-700 font-semibold">
+                        {m.admission_no || '—'}
+                      </td>
+                      <td className="py-2 px-4 font-semibold text-slate-800">{m.full_name}</td>
+                      <td className="py-2 px-4 text-center">
+                        <div className="relative">
                           <input
                             type="text"
-                            disabled={isLocked}
-                            value={s.enteredValue}
+                            disabled={isLocked || m.flag === 'ABSENT' || m.flag === 'EXCUSED'}
+                            value={m.enteredValue}
                             onChange={(e) => handleMarkChange(idx, e.target.value)}
-                            placeholder="—"
-                            className={`w-full text-right font-mono font-bold text-sm px-2.5 py-1 rounded-md border transition-colors ${
-                              !validation.isValid
-                                ? 'border-red-500 bg-red-50 text-red-900 focus:ring-red-500'
-                                : s.hasWarning
-                                ? 'border-amber-400 bg-amber-50 text-slate-900 focus:ring-emerald-500'
+                            placeholder="Blank"
+                            className={`w-24 text-center font-mono text-sm py-1 px-2 rounded-md border focus:outline-hidden focus:ring-2 ${
+                              !valCheck.isValid
+                                ? 'border-red-500 bg-red-50 text-red-700 focus:ring-red-400'
+                                : m.hasWarning
+                                ? 'border-amber-400 bg-amber-50 text-amber-800 focus:ring-amber-400'
                                 : 'border-slate-300 bg-white text-slate-900 focus:ring-emerald-500'
-                            } disabled:bg-slate-100 disabled:text-slate-500`}
+                            } disabled:bg-slate-100 disabled:text-slate-400`}
                           />
-                          {!validation.isValid && (
-                            <div className="absolute right-0 top-full mt-0.5 text-[10px] text-red-600 whitespace-nowrap z-10 font-sans">
-                              {validation.error}
+                          {!valCheck.isValid && (
+                            <div className="text-[10px] text-red-600 font-semibold mt-0.5">{valCheck.error}</div>
+                          )}
+                          {valCheck.isValid && m.hasWarning && (
+                            <div className="text-[10px] text-amber-600 font-medium mt-0.5 flex items-center justify-center gap-0.5">
+                              <AlertTriangle className="w-2.5 h-2.5" /> Comma normalised
                             </div>
                           )}
                         </div>
-                      ) : (
-                        <span className="font-mono text-xs text-slate-400">—</span>
-                      )}
-                    </td>
-                    {entryMax && (
-                      <td className="py-2.5 px-4 text-right font-mono font-semibold text-slate-700">
-                        {scaledScore ? `${scaledScore}` : '—'}
                       </td>
-                    )}
-                    <td className="py-2.5 px-4 text-center">
-                      {s.flag !== 'PRESENT' ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-600">
-                          {s.flag}
-                        </span>
-                      ) : !validation.isValid ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                          Invalid
-                        </span>
-                      ) : s.hasWarning ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800" title="Comma decimal normalised">
-                          Normalised
-                        </span>
-                      ) : hasScore ? (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
-                          Entered
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-500">
-                          Blank
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+                      <td className="py-2 px-4">
+                        <select
+                          disabled={isLocked}
+                          value={m.flag}
+                          onChange={(e) => handleFlagChange(idx, e.target.value)}
+                          className="text-xs font-semibold p-1.5 border border-slate-300 rounded-md bg-white text-slate-700 disabled:bg-slate-100"
+                        >
+                          <option value="PRESENT">PRESENT</option>
+                          <option value="ABSENT">ABSENT</option>
+                          <option value="EXCUSED">EXCUSED</option>
+                          <option value="EXEMPT">EXEMPT</option>
+                          <option value="MALPRACTICE">MALPRACTICE</option>
+                        </select>
+                      </td>
+                      <td className="py-2 px-4">
+                        <input
+                          type="text"
+                          disabled={isLocked}
+                          value={m.remarks}
+                          onChange={(e) => handleRemarksChange(idx, e.target.value)}
+                          placeholder="Optional claim / remark..."
+                          className="w-full text-xs px-2 py-1 border border-slate-200 rounded-md bg-white disabled:bg-slate-100"
+                        />
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {/* Reopening Modal */}
+      {/* Formal Reopen Modal */}
       {isReopenModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-lg p-6 space-y-4">
-            <div className="flex items-center gap-2 text-amber-600 font-bold">
-              <AlertTriangle className="w-5 h-5" />
-              <h3 className="text-base text-slate-900">Formally Reopen Assessment</h3>
-            </div>
-            <p className="text-xs text-slate-500">
-              Reopening resets the assessment from verified state back to <span className="font-bold text-slate-800">DRAFT</span> and creates a permanent entry in the append-only audit trail.
+          <div className="bg-white rounded-xl shadow-xl border border-slate-200 w-full max-w-md p-6">
+            <h3 className="font-bold text-slate-900 text-base mb-1">Formal Assessment Reopening</h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Reopening an assessment from <strong>{workflowState}</strong> to <strong>DRAFT</strong> is audited with your ID and reason.
             </p>
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                Audited Reason for Reopening
-              </label>
-              <textarea
-                rows={3}
-                required
-                value={reopenReason}
-                onChange={(e) => setReopenReason(e.target.value)}
-                placeholder="Explain why marks are being reopened (e.g. Teacher rectification of Section A scores)..."
-                className="w-full p-2.5 text-xs border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-            <div className="flex items-center justify-end gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsReopenModalOpen(false)}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleReopen}
-                disabled={!reopenReason.trim()}
-                className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs shadow-sm transition-colors disabled:opacity-50"
-              >
-                Confirm Reopen
-              </button>
-            </div>
+            <form onSubmit={handleReopenSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Justification Reason</label>
+                <textarea
+                  required
+                  rows={3}
+                  value={reopenReason}
+                  onChange={(e) => setReopenReason(e.target.value)}
+                  placeholder="e.g. Student claim verified by DOS..."
+                  className="w-full p-2.5 text-sm border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsReopenModalOpen(false)}
+                  className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold"
+                >
+                  Authorize Reopen
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

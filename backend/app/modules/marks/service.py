@@ -1,4 +1,4 @@
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 import uuid
 from decimal import Decimal
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,20 +6,191 @@ from sqlalchemy import text
 from ttc_engine.validate import validate_mark, normalise_decimal_string
 from app.core.errors import NotFoundError, ConflictError, ValidationError
 from app.core.audit import log_audit_event
-from .schemas import BatchMarksInput, MarkCellResponse
+from .schemas import BatchMarksInput
+
 
 class MarkService:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    async def get_marks_grid(self, class_id: int, subject_id: int, period_id: int) -> Dict[str, Any]:
+        # Resolve period and term
+        p_row = (
+            await self.db.execute(
+                text("SELECT id, term_id, kind::text AS kind, label FROM acad.assessment_periods WHERE id = :pid"),
+                {"pid": period_id},
+            )
+        ).mappings().first()
+        if not p_row:
+            raise NotFoundError(f"Assessment period {period_id} not found")
+
+        # Resolve class & subject labels
+        c_row = (
+            await self.db.execute(
+                text("SELECT id, display_name FROM acad.classes WHERE id = :cid"),
+                {"cid": class_id},
+            )
+        ).mappings().first()
+        s_row = (
+            await self.db.execute(
+                text("SELECT id, code, name FROM acad.subjects WHERE id = :sid"),
+                {"sid": subject_id},
+            )
+        ).mappings().first()
+        if not c_row or not s_row:
+            raise NotFoundError("Class or Subject not found")
+
+        # Find existing assessment for (class_id, subject_id, period_id)
+        a_row = (
+            await self.db.execute(
+                text("""
+                    SELECT id, title, state::text AS state,
+                           CAST(max_mark AS FLOAT) AS max_mark,
+                           CAST(entry_max AS FLOAT) AS entry_max
+                    FROM assess.assessments
+                    WHERE class_id = :cid AND subject_id = :sid AND assessment_period_id = :pid
+                    LIMIT 1
+                """),
+                {"cid": class_id, "sid": subject_id, "pid": period_id},
+            )
+        ).mappings().first()
+
+        if not a_row:
+            # Resolve template column max_mark if available, else default 100
+            col_row = (
+                await self.db.execute(
+                    text("""
+                        SELECT tc.id AS template_column_id,
+                               COALESCE(tpo.max_mark, tc.max_mark) AS max_mark,
+                               tc.entry_max
+                        FROM assess.class_templates ct
+                        JOIN assess.template_columns tc ON tc.template_id = ct.template_id
+                        LEFT JOIN assess.template_period_overrides tpo
+                               ON tpo.template_column_id = tc.id AND tpo.assessment_period_id = :pid
+                        WHERE ct.class_id = :cid AND tc.subject_id = :sid
+                        LIMIT 1
+                    """),
+                    {"cid": class_id, "sid": subject_id, "pid": period_id},
+                )
+            ).mappings().first()
+
+            new_aid = uuid.uuid4()
+            title = f"{s_row['code']} — {p_row['label']}"
+            max_mark = col_row["max_mark"] if col_row else Decimal("100.00")
+            entry_max = col_row["entry_max"] if col_row else None
+            tc_id = col_row["template_column_id"] if col_row else None
+
+            if tc_id is not None:
+                await self.db.execute(
+                    text("""
+                        INSERT INTO assess.assessments (
+                            id, origin, assessment_type, title, class_id, term_id,
+                            assessment_period_id, template_column_id, subject_id,
+                            max_mark, entry_max, state
+                        ) VALUES (
+                            :id, 'TEMPLATE', 'PERIODIC', :title, :cid, :tid,
+                            :pid, :tcid, :sid, :max_mark, :entry_max, 'DRAFT'
+                        )
+                    """),
+                    {
+                        "id": new_aid,
+                        "title": title,
+                        "cid": class_id,
+                        "tid": p_row["term_id"],
+                        "pid": period_id,
+                        "tcid": tc_id,
+                        "sid": subject_id,
+                        "max_mark": max_mark,
+                        "entry_max": entry_max,
+                    },
+                )
+            else:
+                # Find any teacher assignment for this class/subject or create TEACHER_ADDED
+                ta_id = (
+                    await self.db.execute(
+                        text("SELECT id FROM people.teacher_assignments WHERE class_id = :cid AND subject_id = :sid LIMIT 1"),
+                        {"cid": class_id, "sid": subject_id},
+                    )
+                ).scalar()
+                if ta_id:
+                    await self.db.execute(
+                        text("""
+                            INSERT INTO assess.assessments (
+                                id, origin, assessment_type, title, class_id, term_id,
+                                assessment_period_id, subject_id, teacher_assignment_id,
+                                max_mark, entry_max, state
+                            ) VALUES (
+                                :id, 'TEACHER_ADDED', 'PERIODIC', :title, :cid, :tid,
+                                :pid, :sid, :taid, :max_mark, :entry_max, 'DRAFT'
+                            )
+                        """),
+                        {
+                            "id": new_aid,
+                            "title": title,
+                            "cid": class_id,
+                            "tid": p_row["term_id"],
+                            "pid": period_id,
+                            "sid": subject_id,
+                            "taid": ta_id,
+                            "max_mark": max_mark,
+                            "entry_max": entry_max,
+                        },
+                    )
+                else:
+                    return {
+                        "assessment_id": None,
+                        "title": title,
+                        "state": "NOT_ENTERED",
+                        "max_mark": float(max_mark),
+                        "entry_max": float(entry_max) if entry_max else None,
+                        "students": [],
+                    }
+            await self.db.commit()
+            a_row = {
+                "id": new_aid,
+                "title": title,
+                "state": "DRAFT",
+                "max_mark": float(max_mark),
+                "entry_max": float(entry_max) if entry_max else None,
+            }
+
+        # Fetch enrolled students in class_id left-joined with marks
+        students = (
+            await self.db.execute(
+                text("""
+                    SELECT e.id AS enrollment_id, s.id AS student_id,
+                           s.admission_no, s.full_name,
+                           CAST(m.entered_value AS TEXT) AS entered_value,
+                           CAST(m.score AS FLOAT) AS score,
+                           COALESCE(m.flag::text, 'PRESENT') AS flag,
+                           m.comment
+                    FROM people.enrollments e
+                    JOIN people.students s ON s.id = e.student_id
+                    LEFT JOIN assess.marks m
+                           ON m.enrollment_id = e.id AND m.assessment_id = :aid
+                    WHERE e.class_id = :cid AND e.status = 'ACTIVE'
+                    ORDER BY s.full_name ASC
+                """),
+                {"cid": class_id, "aid": a_row["id"]},
+            )
+        ).mappings().all()
+
+        return {
+            "assessment_id": str(a_row["id"]),
+            "title": a_row["title"],
+            "state": a_row["state"],
+            "max_mark": a_row["max_mark"],
+            "entry_max": a_row["entry_max"],
+            "students": [dict(r) for r in students],
+        }
 
     async def save_marks_batch(
         self,
         req: BatchMarksInput,
         author_id: str,
     ) -> List[Dict]:
-        # 1. Fetch assessment details & state
         a_stmt = text("""
-            SELECT id, state, max_mark, entry_max, class_section_id
+            SELECT id, state::text AS state, max_mark, entry_max, class_id
             FROM assess.assessments
             WHERE id = :id
         """)
@@ -29,7 +200,6 @@ class MarkService:
             raise NotFoundError(f"Assessment '{req.assessment_id}' not found")
 
         curr_state = assessment["state"]
-        # Trigger / Business rule: Reject writes to locked assessment states unless reopened to DRAFT
         if curr_state in ("SUBMITTED", "UNDER_REVIEW", "VERIFIED", "APPROVED", "PUBLISHED"):
             raise ConflictError(
                 f"Cannot edit marks for assessment in '{curr_state}' state. It must be formally reopened to DRAFT."
@@ -40,97 +210,95 @@ class MarkService:
         effective_max = entry_max if entry_max is not None else max_mark
 
         saved_cells = []
+        uid = uuid.UUID(author_id) if isinstance(author_id, str) else author_id
 
-        # 2. Process each cell
         for cell in req.marks:
             score: Optional[Decimal] = None
-            norm_val: Optional[str] = None
+            dec_val: Optional[Decimal] = None
 
             if cell.entered_value is not None and cell.entered_value.strip() != "":
-                # Normalise comma decimal e.g. "28,43" -> Decimal("28.43")
                 try:
                     dec_val, _ = normalise_decimal_string(cell.entered_value)
                 except Exception as e:
                     raise ValidationError(f"Invalid decimal value '{cell.entered_value}': {str(e)}")
 
-                # Validate against max_mark / entry_max
                 try:
                     validate_mark(score=dec_val, max_mark=effective_max)
                 except ValueError as e:
                     raise ValidationError(str(e))
 
-                # If entry_max is configured (e.g. BIO entered /30, recorded /70), scale to max_mark
                 if entry_max is not None and entry_max > 0:
                     scaled = (dec_val / entry_max) * max_mark
                     score = scaled.quantize(Decimal("0.001"))
                 else:
                     score = dec_val.quantize(Decimal("0.001"))
 
-                norm_val = str(dec_val)
-
-            # Upsert into assess.marks
             upsert_stmt = text("""
                 INSERT INTO assess.marks (
                     assessment_id, enrollment_id, entered_value, score,
-                    flag, remarks, created_at, updated_at
+                    flag, comment, entered_by, updated_at
                 ) VALUES (
                     :aid, :eid, :eval, :score,
-                    :flag, :remarks, NOW(), NOW()
+                    CAST(:flag AS assess.mark_flag), :comment, :uid, NOW()
                 )
                 ON CONFLICT (assessment_id, enrollment_id)
                 DO UPDATE SET
                     entered_value = EXCLUDED.entered_value,
                     score = EXCLUDED.score,
                     flag = EXCLUDED.flag,
-                    remarks = EXCLUDED.remarks,
+                    comment = EXCLUDED.comment,
+                    entered_by = EXCLUDED.entered_by,
                     updated_at = NOW()
-                RETURNING assessment_id, enrollment_id, entered_value, score,
-                          flag, remarks, created_at, updated_at
+                RETURNING assessment_id, enrollment_id,
+                          CAST(entered_value AS TEXT) AS entered_value,
+                          score, flag::text AS flag, comment AS remarks,
+                          updated_at AS created_at, updated_at
             """)
             res = await self.db.execute(
                 upsert_stmt,
                 {
                     "aid": req.assessment_id,
                     "eid": cell.enrollment_id,
-                    "eval": norm_val,
+                    "eval": dec_val,
                     "score": score,
                     "flag": cell.flag,
-                    "remarks": cell.remarks,
+                    "comment": cell.remarks,
+                    "uid": uid,
                 },
             )
             saved_cells.append(dict(res.mappings().one()))
 
-        # 3. If assessment was NOT_ENTERED, advance to DRAFT automatically
+        # Ensure assessment state moves from NOT_ENTERED -> DRAFT
         if curr_state == "NOT_ENTERED":
             await self.db.execute(
-                text("UPDATE assess.assessments SET state = 'DRAFT', updated_at = NOW() WHERE id = :id"),
+                text("UPDATE assess.assessments SET state = 'DRAFT' WHERE id = :id"),
                 {"id": req.assessment_id},
             )
 
-        # 4. Audit event
         await log_audit_event(
             self.db,
-            user_id=uuid.UUID(author_id) if isinstance(author_id, str) and author_id else author_id,
+            user_id=uid,
             action="MARKS_BATCH_SAVED",
             resource_type="assess.marks",
             resource_id=str(req.assessment_id),
-            payload_after={"count": len(saved_cells)},
+            payload_after={"cells_saved": len(saved_cells)},
         )
 
         await self.db.commit()
         return saved_cells
 
     async def get_marks_for_assessment(self, assessment_id: uuid.UUID) -> List[Dict]:
-        query = text("""
-            SELECT m.assessment_id, m.enrollment_id, m.entered_value, m.score,
-                   m.flag, m.remarks, m.created_at, m.updated_at,
-                   s.admission_number, CONCAT(s.first_name, ' ', s.last_name) AS student_name,
-                   e.roll_number
+        stmt = text("""
+            SELECT m.assessment_id, m.enrollment_id,
+                   CAST(m.entered_value AS TEXT) AS entered_value,
+                   m.score, m.flag::text AS flag, m.comment AS remarks,
+                   m.updated_at,
+                   s.admission_no, s.full_name AS student_name
             FROM assess.marks m
-            JOIN acad.enrollments e ON e.id = m.enrollment_id
+            JOIN people.enrollments e ON e.id = m.enrollment_id
             JOIN people.students s ON s.id = e.student_id
             WHERE m.assessment_id = :aid
-            ORDER BY e.roll_number ASC NULLS LAST, s.last_name ASC
+            ORDER BY s.full_name ASC
         """)
-        res = await self.db.execute(query, {"aid": assessment_id})
+        res = await self.db.execute(stmt, {"aid": assessment_id})
         return [dict(r) for r in res.mappings().all()]

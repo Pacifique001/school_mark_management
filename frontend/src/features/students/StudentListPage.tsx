@@ -71,6 +71,8 @@ export const StudentListPage: React.FC = () => {
 
   const [classes, setClasses] = useState<ClassItem[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<number | 'ALL'>('ALL');
+  const [genderFilter, setGenderFilter] = useState<'ALL' | 'M' | 'F'>('ALL');
+  const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [students, setStudents] = useState<StudentRow[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [loading, setLoading] = useState(true);
@@ -227,8 +229,14 @@ export const StudentListPage: React.FC = () => {
     }
   };
 
-  const maleCount = students.filter((s) => s.gender === 'M').length;
-  const femaleCount = students.filter((s) => s.gender === 'F').length;
+  const visibleStudents = students.filter((s) => {
+    if (genderFilter !== 'ALL' && s.gender !== genderFilter) return false;
+    if (statusFilter !== 'ALL' && s.status !== statusFilter) return false;
+    return true;
+  });
+
+  const maleCount = visibleStudents.filter((s) => s.gender === 'M').length;
+  const femaleCount = visibleStudents.filter((s) => s.gender === 'F').length;
   const selectedClassName =
     selectedClassId === 'ALL'
       ? 'All Classes'
@@ -300,7 +308,7 @@ export const StudentListPage: React.FC = () => {
         <div className="flex items-center gap-4 text-xs font-semibold">
           <div className="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 flex items-center gap-1.5">
             <Users className="w-4 h-4 text-slate-500" />
-            <span>Total: {students.length}</span>
+            <span>Total: {visibleStudents.length}</span>
           </div>
           <div className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-800 border border-blue-200">
             Male: {maleCount}
@@ -311,9 +319,9 @@ export const StudentListPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Search Bar */}
-      <div className="flex items-center gap-3 mb-4">
-        <div className="relative flex-1 max-w-md">
+      {/* Search & Filters Bar */}
+      <div className="flex flex-wrap items-center gap-3 mb-4">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" />
           <input
             type="text"
@@ -323,6 +331,41 @@ export const StudentListPage: React.FC = () => {
             className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:ring-2 focus:ring-emerald-500"
           />
         </div>
+        <select
+          value={genderFilter}
+          onChange={(e) => setGenderFilter(e.target.value as 'ALL' | 'M' | 'F')}
+          className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-700"
+        >
+          <option value="ALL">All Genders</option>
+          <option value="F">Female (F)</option>
+          <option value="M">Male (M)</option>
+        </select>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-700"
+        >
+          <option value="ALL">All Statuses</option>
+          <option value="ACTIVE">ACTIVE</option>
+          <option value="TRANSFERRED">TRANSFERRED</option>
+          <option value="SUSPENDED">SUSPENDED</option>
+          <option value="GRADUATED">GRADUATED</option>
+          <option value="WITHDRAWN">WITHDRAWN</option>
+        </select>
+        {(selectedClassId !== 'ALL' || genderFilter !== 'ALL' || statusFilter !== 'ALL' || searchTerm) && (
+          <button
+            type="button"
+            onClick={() => {
+              setSelectedClassId('ALL');
+              setGenderFilter('ALL');
+              setStatusFilter('ALL');
+              setSearchTerm('');
+            }}
+            className="px-3 py-2 text-xs font-semibold text-slate-600 hover:text-slate-900 border border-slate-300 rounded-lg bg-white"
+          >
+            Reset Filters
+          </button>
+        )}
       </div>
 
       {/* Roster Table */}
@@ -346,14 +389,14 @@ export const StudentListPage: React.FC = () => {
                   Loading students...
                 </td>
               </tr>
-            ) : students.length === 0 ? (
+            ) : visibleStudents.length === 0 ? (
               <tr>
                 <td colSpan={7} className="py-12 text-center text-slate-400">
-                  No students found. Register a student or import an Excel/CSV roster.
+                  No students match the selected filters.
                 </td>
               </tr>
             ) : (
-              students.map((st) => (
+              visibleStudents.map((st) => (
                 <tr key={st.id} className="hover:bg-slate-50/70 transition-colors">
                   <td className="py-3 px-4 font-mono text-xs font-semibold text-emerald-700">
                     {st.admission_no || '—'}

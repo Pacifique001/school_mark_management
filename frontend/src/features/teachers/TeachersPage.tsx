@@ -88,6 +88,12 @@ export const TeachersPage: React.FC = () => {
   const [eaClassId, setEaClassId] = useState<number>(0);
   const [eaSubjectId, setEaSubjectId] = useState<number>(0);
 
+  // Filters
+  const [teacherSearch, setTeacherSearch] = useState('');
+  const [assignClassFilter, setAssignClassFilter] = useState<string>('ALL');
+  const [assignSubjectFilter, setAssignSubjectFilter] = useState<string>('ALL');
+  const [assignSearch, setAssignSearch] = useState('');
+
   // Edit Teacher Modal State
   const [editingTeacher, setEditingTeacher] = useState<TeacherItem | null>(null);
   const [eFullName, setEFullName] = useState('');
@@ -347,7 +353,17 @@ export const TeachersPage: React.FC = () => {
           Loading teachers and course assignments...
         </div>
       ) : activeTab === 'teachers' ? (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div>
+          <div className="mb-3 flex items-center gap-3">
+            <input
+              type="text"
+              placeholder="Filter teachers by name, username, or staff no..."
+              value={teacherSearch}
+              onChange={(e) => setTeacherSearch(e.target.value)}
+              className="w-full max-w-md px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            />
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
@@ -361,14 +377,32 @@ export const TeachersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {teachers.length === 0 ? (
+              {teachers.filter((t) => {
+                const q = teacherSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  t.full_name.toLowerCase().includes(q) ||
+                  t.username.toLowerCase().includes(q) ||
+                  (t.staff_no || '').toLowerCase().includes(q)
+                );
+              }).length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-400">
-                    No teachers registered yet.
+                    No teachers match your filter.
                   </td>
                 </tr>
               ) : (
-                teachers.map((t) => (
+                teachers
+                  .filter((t) => {
+                    const q = teacherSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      t.full_name.toLowerCase().includes(q) ||
+                      t.username.toLowerCase().includes(q) ||
+                      (t.staff_no || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((t) => (
                   <tr key={t.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-4 font-mono text-xs text-slate-600">{t.staff_no || '—'}</td>
                     <td className="py-3 px-4 font-semibold text-slate-800">{t.full_name}</td>
@@ -407,9 +441,44 @@ export const TeachersPage: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       ) : (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+        <div>
+          <div className="mb-3 flex flex-wrap items-center gap-3">
+            <input
+              type="text"
+              placeholder="Filter assignments by teacher, class, or subject..."
+              value={assignSearch}
+              onChange={(e) => setAssignSearch(e.target.value)}
+              className="flex-1 min-w-[200px] max-w-sm px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
+            />
+            <select
+              value={assignClassFilter}
+              onChange={(e) => setAssignClassFilter(e.target.value)}
+              className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-700"
+            >
+              <option value="ALL">All Classes</option>
+              {classes.map((c) => (
+                <option key={c.id} value={String(c.id)}>
+                  {c.display_name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={assignSubjectFilter}
+              onChange={(e) => setAssignSubjectFilter(e.target.value)}
+              className="px-3 py-2 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-700"
+            >
+              <option value="ALL">All Courses</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={String(s.id)}>
+                  {s.code} {s.name ? `— ${s.name}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-500 uppercase">
@@ -421,14 +490,38 @@ export const TeachersPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
-              {assignments.length === 0 ? (
+              {assignments.filter((a) => {
+                if (assignClassFilter !== 'ALL' && String(a.class_id) !== assignClassFilter) return false;
+                if (assignSubjectFilter !== 'ALL' && String(a.subject_id) !== assignSubjectFilter) return false;
+                const q = assignSearch.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  a.teacher_name.toLowerCase().includes(q) ||
+                  a.class_name.toLowerCase().includes(q) ||
+                  a.subject_code.toLowerCase().includes(q) ||
+                  (a.subject_name || '').toLowerCase().includes(q)
+                );
+              }).length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-slate-400">
-                    No course assignments yet. Click "Assign Course" to assign a teacher.
+                    No course assignments match your filter.
                   </td>
                 </tr>
               ) : (
-                assignments.map((a) => (
+                assignments
+                  .filter((a) => {
+                    if (assignClassFilter !== 'ALL' && String(a.class_id) !== assignClassFilter) return false;
+                    if (assignSubjectFilter !== 'ALL' && String(a.subject_id) !== assignSubjectFilter) return false;
+                    const q = assignSearch.trim().toLowerCase();
+                    if (!q) return true;
+                    return (
+                      a.teacher_name.toLowerCase().includes(q) ||
+                      a.class_name.toLowerCase().includes(q) ||
+                      a.subject_code.toLowerCase().includes(q) ||
+                      (a.subject_name || '').toLowerCase().includes(q)
+                    );
+                  })
+                  .map((a) => (
                   <tr key={a.id} className="hover:bg-slate-50/70">
                     <td className="py-3 px-4 font-semibold text-slate-800">{a.class_name}</td>
                     <td className="py-3 px-4">
@@ -460,6 +553,7 @@ export const TeachersPage: React.FC = () => {
               )}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

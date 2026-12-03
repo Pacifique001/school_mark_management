@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { UnconfirmedBadge } from '@/components/common/UnconfirmedBadge';
 import { useAuth } from '@/features/auth/AuthContext';
+import { apiRequest } from '@/lib/api';
 import {
   Calendar,
   Clock,
@@ -12,12 +13,57 @@ import {
   AlertTriangle,
   FileSpreadsheet,
   Award,
+  BookOpen,
+  Eye,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
+interface MyAssignment {
+  id: string;
+  class_id: number;
+  subject_id: number;
+  class_name: string;
+  subject_code: string;
+  subject_name: string | null;
+}
+
+interface ClassStudentItem {
+  id: string;
+  admission_no: string | null;
+  full_name: string;
+  gender: string | null;
+  status: string;
+}
+
 export const DashboardPage: React.FC = () => {
-  const { user, hasPermission } = useAuth();
+  const { user, hasPermission, hasRole } = useAuth();
   const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'WORKFLOW' | 'LEADERBOARD'>('OVERVIEW');
+  const [myAssignments, setMyAssignments] = useState<MyAssignment[]>([]);
+  const [selectedClassForStudents, setSelectedClassForStudents] = useState<{ className: string; subjectCode: string } | null>(null);
+  const [classStudents, setClassStudents] = useState<ClassStudentItem[]>([]);
+  const [loadingStudents, setLoadingStudents] = useState(false);
+
+  useEffect(() => {
+    if (hasRole('TEACHER')) {
+      apiRequest<MyAssignment[]>('/assignments/my')
+        .then(setMyAssignments)
+        .catch(() => setMyAssignments([]));
+    }
+  }, [hasRole]);
+
+  const handleViewClassStudents = async (a: MyAssignment) => {
+    setSelectedClassForStudents({ className: a.class_name, subjectCode: a.subject_code });
+    setLoadingStudents(true);
+    try {
+      const res = await apiRequest<{ items: ClassStudentItem[] }>(`/students?class_id=${a.class_id}&page_size=200`);
+      setClassStudents(res.items);
+    } catch {
+      setClassStudents([]);
+    } finally {
+      setLoadingStudents(false);
+    }
+  };
 
   return (
     <div>
@@ -93,6 +139,102 @@ export const DashboardPage: React.FC = () => {
       </div>
 
       {activeTab === 'OVERVIEW' && (
+        <>
+          {hasRole('TEACHER') && (
+            <div className="bg-white p-6 rounded-xl border border-emerald-200 shadow-xs mb-6">
+              <div className="flex items-center justify-between mb-4">
+                <div>
+                  <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-emerald-700" />
+                    <span>My Assigned Courses & Classes ({myAssignments.length})</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Select any course below to view the students in that class or enter/edit period marks.
+                  </p>
+                </div>
+              </div>
+              {myAssignments.length === 0 ? (
+                <div className="text-xs text-slate-400 italic py-4">
+                  No courses assigned to your account yet. Contact the Dean of Studies.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {myAssignments.map((a) => (
+                    <div key={a.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3">
+                      <div>
+                        <div className="text-xs font-mono font-bold text-emerald-700">{a.subject_code}</div>
+                        <div className="font-bold text-sm text-slate-900">{a.class_name}</div>
+                        {a.subject_name && <div className="text-xs text-slate-500">{a.subject_name}</div>}
+                      </div>
+                      <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => handleViewClassStudents(a)}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md border border-slate-300 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Students</span>
+                        </button>
+                        <Link
+                          to={`/marks?class_id=${a.class_id}&subject_id=${a.subject_id}`}
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-md bg-emerald-700 hover:bg-emerald-800 text-xs font-semibold text-white"
+                        >
+                          <FileSpreadsheet className="w-3.5 h-3.5" />
+                          <span>Marks</span>
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {selectedClassForStudents && (
+            <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs mb-6">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-bold text-slate-900 text-sm">
+                  Enrolled Students — {selectedClassForStudents.className} ({selectedClassForStudents.subjectCode})
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setSelectedClassForStudents(null)}
+                  className="text-slate-400 hover:text-slate-700"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {loadingStudents ? (
+                <div className="text-xs text-slate-500 py-4">Loading students...</div>
+              ) : classStudents.length === 0 ? (
+                <div className="text-xs text-slate-400 italic py-4">No students enrolled in this class yet.</div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-y border-slate-200 text-slate-600 font-semibold">
+                        <th className="py-2 px-3">Admission No</th>
+                        <th className="py-2 px-3">Student Name</th>
+                        <th className="py-2 px-3 text-center">Gender</th>
+                        <th className="py-2 px-3">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {classStudents.map((st) => (
+                        <tr key={st.id}>
+                          <td className="py-2 px-3 font-mono text-emerald-700">{st.admission_no || '—'}</td>
+                          <td className="py-2 px-3 font-semibold text-slate-800">{st.full_name}</td>
+                          <td className="py-2 px-3 text-center">{st.gender || '—'}</td>
+                          <td className="py-2 px-3">{st.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Dean / Principal Submission Progress */}
           <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-xs">
@@ -214,6 +356,7 @@ export const DashboardPage: React.FC = () => {
             </div>
           </div>
         </div>
+        </>
       )}
 
       {activeTab === 'WORKFLOW' && (
