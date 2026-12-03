@@ -34,6 +34,21 @@ class Settings(BaseSettings):
     # CORS (comma-separated URLs, e.g. https://ttc-save.vercel.app)
     CORS_ORIGINS: str = ""
 
+    # Neon Services (provisioned via `neon deploy`)
+    DATABASE_URL_UNPOOLED: Optional[str] = None
+    NEON_BRANCH: Optional[str] = None
+    NEON_BRANCH_ID: Optional[str] = None
+    NEON_FUNCTION_HOST_SUFFIX: Optional[str] = None
+    NEON_REALTIME_URL: Optional[str] = None
+    NEON_REALTIME_SECRET: Optional[str] = None
+    AWS_ACCESS_KEY_ID: Optional[str] = None
+    AWS_SECRET_ACCESS_KEY: Optional[str] = None
+    AWS_ENDPOINT_URL_S3: Optional[str] = None
+    AWS_REGION: str = "us-east-2"
+    NEON_STORAGE_BUCKET: str = "uploads"
+    NEON_AI_GATEWAY_TOKEN: Optional[str] = None
+    NEON_AI_GATEWAY_BASE_URL: Optional[str] = None
+
     model_config = SettingsConfigDict(
         env_file=(".env", "../.env"),
         env_file_encoding="utf-8",

@@ -27,6 +27,7 @@ from app.modules.workflow.router import router as workflow_router
 from app.modules.discipline.router import router as discipline_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.analytics.router import router as analytics_router
+from app.modules.neon_services.router import router as neon_services_router
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -100,3 +101,4 @@ app.include_router(workflow_router, prefix=api_v1_prefix)
 app.include_router(discipline_router, prefix=api_v1_prefix)
 app.include_router(notifications_router, prefix=api_v1_prefix)
 app.include_router(analytics_router, prefix=api_v1_prefix)
+app.include_router(neon_services_router, prefix=api_v1_prefix)
