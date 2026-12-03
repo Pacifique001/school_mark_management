@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from app.core.errors import NotFoundError, ConflictError
 from app.core.audit import log_audit_event
-from .schemas import TeacherAssignmentCreate
+from .schemas import TeacherAssignmentCreate, TeacherAssignmentUpdate
 
 
 class AssignmentService:
@@ -118,6 +118,55 @@ class AssignmentService:
         """)
         res = await self.db.execute(stmt, {"class_id": class_id})
         return [dict(r) for r in res.mappings().all()]
+
+    async def update_assignment(
+        self, assignment_id: uuid.UUID, req: TeacherAssignmentUpdate, author_id: Optional[str] = None
+    ) -> Dict:
+        cur_res = await self.db.execute(
+            text("SELECT id, teacher_id, class_id, subject_id, valid_from_period, valid_to_period FROM people.teacher_assignments WHERE id = :id"),
+            {"id": assignment_id},
+        )
+        current = cur_res.mappings().first()
+        if not current:
+            raise NotFoundError(f"Assignment '{assignment_id}' not found")
+
+        new_tid = req.teacher_id or current["teacher_id"]
+        new_cid = req.class_id if req.class_id is not None else current["class_id"]
+        new_sid = req.subject_id if req.subject_id is not None else current["subject_id"]
+
+        chk = await self.db.execute(
+            text("""
+                SELECT id FROM people.teacher_assignments
+                WHERE teacher_id = :tid AND class_id = :cid AND subject_id = :sid AND id != :id
+            """),
+            {"tid": new_tid, "cid": new_cid, "sid": new_sid, "id": assignment_id},
+        )
+        if chk.first():
+            raise ConflictError("Teacher is already assigned to this class and subject")
+
+        upd = await self.db.execute(
+            text("""
+                UPDATE people.teacher_assignments
+                SET teacher_id = :tid, class_id = :cid, subject_id = :sid
+                WHERE id = :id
+                RETURNING id, teacher_id, class_id, subject_id, valid_from_period, valid_to_period
+            """),
+            {"tid": new_tid, "cid": new_cid, "sid": new_sid, "id": assignment_id},
+        )
+        row = upd.mappings().one()
+
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="TEACHER_ASSIGNMENT_UPDATED",
+                resource_type="people.teacher_assignments",
+                resource_id=str(assignment_id),
+                payload_before={"teacher_id": str(current["teacher_id"]), "class_id": current["class_id"], "subject_id": current["subject_id"]},
+                payload_after={"teacher_id": str(new_tid), "class_id": new_cid, "subject_id": new_sid},
+            )
+        await self.db.commit()
+        return dict(row)
 
     async def remove_assignment(self, assignment_id: uuid.UUID, author_id: Optional[str] = None) -> None:
         res = await self.db.execute(

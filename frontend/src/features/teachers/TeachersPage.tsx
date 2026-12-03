@@ -72,7 +72,8 @@ export const TeachersPage: React.FC = () => {
   const [tUsername, setTUsername] = useState('');
   const [tEmail, setTEmail] = useState('');
   const [tPhone, setTPhone] = useState('');
-  const [tPassword, setTPassword] = useState('Teacher@2026!');
+  const [tPassword, setTPassword] = useState('');
+  const [showTeacherPw, setShowTeacherPw] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
   // Assign Course Modal State
@@ -80,6 +81,12 @@ export const TeachersPage: React.FC = () => {
   const [aTeacherId, setATeacherId] = useState('');
   const [aClassId, setAClassId] = useState<number>(0);
   const [aSubjectId, setASubjectId] = useState<number>(0);
+
+  // Edit Assignment Modal State
+  const [editingAssignment, setEditingAssignment] = useState<AssignmentItem | null>(null);
+  const [eaTeacherId, setEaTeacherId] = useState('');
+  const [eaClassId, setEaClassId] = useState<number>(0);
+  const [eaSubjectId, setEaSubjectId] = useState<number>(0);
 
   // Edit Teacher Modal State
   const [editingTeacher, setEditingTeacher] = useState<TeacherItem | null>(null);
@@ -134,13 +141,14 @@ export const TeachersPage: React.FC = () => {
           password: tPassword,
         }),
       });
-      setSuccessMsg(`Teacher '${tFullName}' registered successfully.`);
+      setSuccessMsg(`Teacher '${tFullName}' registered. Login username: '${tUsername}'.`);
       setShowTeacherModal(false);
       setTFullName('');
       setTStaffNo('');
       setTUsername('');
       setTEmail('');
       setTPhone('');
+      setTPassword('');
       await loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to register teacher');
@@ -183,6 +191,38 @@ export const TeachersPage: React.FC = () => {
       await loadData();
     } catch (err: any) {
       setError(err.message || 'Failed to remove assignment');
+    }
+  };
+
+  const openEditAssignment = (a: AssignmentItem) => {
+    setEditingAssignment(a);
+    setEaTeacherId(a.teacher_id);
+    setEaClassId(a.class_id);
+    setEaSubjectId(a.subject_id);
+  };
+
+  const handleUpdateAssignment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingAssignment) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest(`/assignments/${editingAssignment.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          teacher_id: eaTeacherId,
+          class_id: Number(eaClassId),
+          subject_id: Number(eaSubjectId),
+        }),
+      });
+      setSuccessMsg('Course assignment updated successfully.');
+      setEditingAssignment(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update course assignment');
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -398,7 +438,14 @@ export const TeachersPage: React.FC = () => {
                     <td className="py-3 px-4 font-medium text-slate-800">{a.teacher_name}</td>
                     <td className="py-3 px-4 font-mono text-xs text-slate-500">{a.staff_no || '—'}</td>
                     {canManageTeachers && (
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => openEditAssignment(a)}
+                          title="Edit Assignment"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors mr-1"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
                         <button
                           onClick={() => handleRemoveAssignment(a.id)}
                           title="Remove Assignment"
@@ -483,16 +530,31 @@ export const TeachersPage: React.FC = () => {
                   />
                 </div>
               </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">Initial Password *</label>
-                <input
-                  type="text"
-                  required
-                  minLength={6}
-                  value={tPassword}
-                  onChange={(e) => setTPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-xs"
-                />
+              <div className="border-t border-slate-200 pt-3">
+                <div className="text-xs font-bold text-slate-700 uppercase mb-2">
+                  Teacher Account Login Credentials
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Password for Teacher Login *</label>
+                  <div className="flex gap-2">
+                    <input
+                      type={showTeacherPw ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      value={tPassword}
+                      onChange={(e) => setTPassword(e.target.value)}
+                      placeholder="Enter password (min 6 chars)"
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg font-mono text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowTeacherPw(!showTeacherPw)}
+                      className="px-2.5 py-2 border border-slate-300 rounded-lg text-xs text-slate-600 hover:bg-slate-50"
+                    >
+                      {showTeacherPw ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                </div>
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -669,6 +731,83 @@ export const TeachersPage: React.FC = () => {
                   className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
                 >
                   {submitting ? 'Updating...' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Assignment Modal */}
+      {editingAssignment && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Update Course Assignment</h3>
+              <button onClick={() => setEditingAssignment(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateAssignment} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Teacher *</label>
+                <select
+                  required
+                  value={eaTeacherId}
+                  onChange={(e) => setEaTeacherId(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {teachers.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.full_name} ({t.staff_no || t.username})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Class Section *</label>
+                <select
+                  required
+                  value={eaClassId}
+                  onChange={(e) => setEaClassId(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {classes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.display_name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Course / Subject *</label>
+                <select
+                  required
+                  value={eaSubjectId}
+                  onChange={(e) => setEaSubjectId(Number(e.target.value))}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                >
+                  {subjects.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} {s.name ? `— ${s.name}` : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingAssignment(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
+                >
+                  {submitting ? 'Updating...' : 'Save Assignment'}
                 </button>
               </div>
             </form>

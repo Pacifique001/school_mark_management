@@ -4,7 +4,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.core.deps import CurrentUser, get_current_user, require
-from .schemas import TeacherAssignmentCreate, TeacherAssignmentResponse, ClassAssignmentDetail
+from .schemas import (
+    TeacherAssignmentCreate,
+    TeacherAssignmentUpdate,
+    TeacherAssignmentResponse,
+    ClassAssignmentDetail,
+)
 from .service import AssignmentService
 
 router = APIRouter(prefix="/assignments", tags=["Teacher Assignments"])
@@ -52,6 +57,17 @@ async def list_class_assignments(
 ):
     service = AssignmentService(db)
     return await service.list_assignments_for_class(class_id)
+
+
+@router.patch("/{assignment_id}", response_model=TeacherAssignmentResponse)
+async def update_assignment(
+    assignment_id: uuid.UUID,
+    req: TeacherAssignmentUpdate,
+    current_user: CurrentUser = Depends(require("teachers.assign")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = AssignmentService(db)
+    return await service.update_assignment(assignment_id, req, author_id=str(current_user.id))
 
 
 @router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)

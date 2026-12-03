@@ -11,6 +11,12 @@ class TeacherAssignmentCreate(BaseModel):
     valid_to_period: Optional[int] = None
 
 
+class TeacherAssignmentUpdate(BaseModel):
+    teacher_id: Optional[uuid.UUID] = None
+    class_id: Optional[int] = None
+    subject_id: Optional[int] = None
+
+
 class TeacherAssignmentResponse(BaseModel):
     id: uuid.UUID
     teacher_id: uuid.UUID
