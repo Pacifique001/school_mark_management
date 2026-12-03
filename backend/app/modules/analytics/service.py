@@ -10,11 +10,11 @@ class AnalyticsService:
 
     async def get_principal_metrics(self) -> Dict[str, Any]:
         # Student count
-        res_stu = await self.db.execute(text("SELECT count(*) AS total FROM people.students WHERE is_active = true"))
+        res_stu = await self.db.execute(text("SELECT count(*) AS total FROM people.students WHERE status = 'ACTIVE'"))
         total_students = res_stu.scalar() or 0
 
         # Teacher count
-        res_tea = await self.db.execute(text("SELECT count(*) AS total FROM people.teachers WHERE is_active = true"))
+        res_tea = await self.db.execute(text("SELECT count(*) AS total FROM people.teachers"))
         total_teachers = res_tea.scalar() or 0
 
         # Class count

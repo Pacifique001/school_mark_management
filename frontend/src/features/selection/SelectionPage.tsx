@@ -1,345 +1,546 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuth } from '@/features/auth/AuthContext';
+import { apiRequest } from '@/lib/api';
 import {
   Send,
   CheckCircle2,
   Calculator,
   Sliders,
+  AlertCircle,
 } from 'lucide-react';
 
-interface AvailableAssessment {
-  id: string;
-  name: string;
-  period: string;
-  origin: 'TEMPLATE' | 'TEACHER_ADDED';
-  maxMark: number;
-  state: 'VERIFIED' | 'SUBMITTED' | 'DRAFT';
+interface ClassOption {
+  id: number;
+  display_name: string;
 }
 
-interface SimulatedStudent {
-  roll: number;
-  admissionNo: string;
-  name: string;
-  pr1: number;
-  pr2: number;
-  pr3: number;
-  cat1: number;
-  computedScore: number;
-  percentage: number;
+interface SubjectOption {
+  id: number;
+  code: string;
+  name: string | null;
+}
+
+interface PeriodOption {
+  id: number;
+  label: string;
+  kind: string;
+  sequence: number;
+}
+
+interface MyAssignment {
+  id: string;
+  class_id: number;
+  subject_id: number;
+  class_name: string;
+  subject_code: string;
+  subject_name: string | null;
+}
+
+interface PeriodGridStudent {
+  enrollment_id: string;
+  student_id: string;
+  admission_no: string | null;
+  full_name: string;
+  entered_value: string | null;
+  score: number | null;
+  flag: string;
+}
+
+interface PeriodColumnData {
+  periodId: number;
+  label: string;
+  assessmentId: string | null;
+  maxMark: number;
+  state: string;
+  students: Record<string, { score: number | null; flag: string }>;
 }
 
 export const SelectionPage: React.FC = () => {
   const { hasRole } = useAuth();
+  const isTeacherOnly = hasRole('TEACHER') && !hasRole('DEAN_STUDIES') && !hasRole('ADMIN') && !hasRole('PRINCIPAL');
 
-  const [selectedClass, setSelectedClass] = useState('1 MSE A');
-  const [selectedSubject, setSelectedSubject] = useState('MAT');
+  const [classes, setClasses] = useState<ClassOption[]>([]);
+  const [subjects, setSubjects] = useState<SubjectOption[]>([]);
+  const [periods, setPeriods] = useState<PeriodOption[]>([]);
+  const [assignments, setAssignments] = useState<MyAssignment[]>([]);
+
+  const [selectedClassId, setSelectedClassId] = useState<number>(0);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number>(0);
+  const [selectedPeriodId, setSelectedPeriodId] = useState<number | 'ALL'>('ALL');
+
   const [method, setMethod] = useState<'AVERAGE' | 'BEST_N' | 'SINGLE' | 'WEIGHTED' | 'SUM'>('AVERAGE');
   const [bestN, setBestN] = useState<number>(2);
-  const [contributesMax] = useState<number>(70);
-
-  const [selectedAssessmentIds, setSelectedAssessmentIds] = useState<string[]>([
-    'a1', 'a2', 'a3'
-  ]);
-
-  const [weights, setWeights] = useState<Record<string, number>>({
-    a1: 30,
-    a2: 35,
-    a3: 35,
-  });
-
+  const [selectedPeriodIds, setSelectedPeriodIds] = useState<number[]>([]);
+  const [weights, setWeights] = useState<Record<number, number>>({});
   const [selectionState, setSelectionState] = useState<'DRAFT' | 'SUBMITTED' | 'VERIFIED'>('DRAFT');
 
-  const availableAssessments: AvailableAssessment[] = [
-    { id: 'a1', name: 'Periodic Report 1', period: 'PR1', origin: 'TEMPLATE', maxMark: 70, state: 'VERIFIED' },
-    { id: 'a2', name: 'Periodic Report 2', period: 'PR2', origin: 'TEMPLATE', maxMark: 70, state: 'VERIFIED' },
-    { id: 'a3', name: 'Periodic Report 3', period: 'PR3', origin: 'TEMPLATE', maxMark: 70, state: 'VERIFIED' },
-    { id: 'a4', name: 'Algebra Quiz (Extra Test)', period: 'PR2', origin: 'TEACHER_ADDED', maxMark: 70, state: 'VERIFIED' },
-  ];
+  const [periodDataMap, setPeriodDataMap] = useState<Record<number, PeriodColumnData>>({});
+  const [studentList, setStudentList] = useState<{ enrollment_id: string; admission_no: string | null; full_name: string }[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const students: SimulatedStudent[] = [
-    { roll: 1, admissionNo: 'TTC/2026/001', name: 'UWASE Alice', pr1: 65, pr2: 62.5, pr3: 68, cat1: 64, computedScore: 65.2, percentage: 93.1 },
-    { roll: 2, admissionNo: 'TTC/2026/002', name: 'MUGISHA Jean de Dieu', pr1: 54, pr2: 58, pr3: 60, cat1: 52, computedScore: 57.3, percentage: 81.9 },
-    { roll: 3, admissionNo: 'TTC/2026/003', name: 'HABIMANA Eric', pr1: 48, pr2: 49.5, pr3: 52, cat1: 55, computedScore: 49.8, percentage: 71.1 },
-    { roll: 4, admissionNo: 'TTC/2026/004', name: 'INGABIRE Marie Claire', pr1: 62, pr2: 67, pr3: 66, cat1: 63, computedScore: 65.0, percentage: 92.9 },
-    { roll: 5, admissionNo: 'TTC/2026/005', name: 'KWIZERA Patrick', pr1: 40, pr2: 42, pr3: 45, cat1: 41, computedScore: 42.3, percentage: 60.4 },
-  ];
+  useEffect(() => {
+    const initMeta = async () => {
+      try {
+        const pList = await apiRequest<PeriodOption[]>('/periods');
+        setPeriods(pList);
+        const periodicIds = pList.filter((p) => p.kind === 'PERIODIC').map((p) => p.id);
+        setSelectedPeriodIds(periodicIds.length > 0 ? periodicIds : pList.map((p) => p.id));
 
-  const toggleAssessment = (id: string) => {
-    if (selectedAssessmentIds.includes(id)) {
-      setSelectedAssessmentIds(selectedAssessmentIds.filter((item) => item !== id));
+        const defaultWeights: Record<number, number> = {};
+        if (periodicIds.length === 3) {
+          defaultWeights[periodicIds[0]] = 30;
+          defaultWeights[periodicIds[1]] = 35;
+          defaultWeights[periodicIds[2]] = 35;
+        }
+        setWeights(defaultWeights);
+
+        if (isTeacherOnly) {
+          const myAssigns = await apiRequest<MyAssignment[]>('/assignments/my');
+          setAssignments(myAssigns);
+          const uniqC: ClassOption[] = [];
+          const seenC = new Set<number>();
+          const uniqS: SubjectOption[] = [];
+          const seenS = new Set<number>();
+          myAssigns.forEach((a) => {
+            if (!seenC.has(a.class_id)) {
+              seenC.add(a.class_id);
+              uniqC.push({ id: a.class_id, display_name: a.class_name });
+            }
+            if (!seenS.has(a.subject_id)) {
+              seenS.add(a.subject_id);
+              uniqS.push({ id: a.subject_id, code: a.subject_code, name: a.subject_name });
+            }
+          });
+          setClasses(uniqC);
+          setSubjects(uniqS);
+          if (uniqC.length > 0) setSelectedClassId(uniqC[0].id);
+          if (myAssigns.length > 0) setSelectedSubjectId(myAssigns[0].subject_id);
+        } else {
+          const [cList, sList] = await Promise.all([
+            apiRequest<ClassOption[]>('/classes'),
+            apiRequest<SubjectOption[]>('/subjects'),
+          ]);
+          setClasses(cList);
+          setSubjects(sList);
+          if (cList.length > 0) setSelectedClassId(cList[0].id);
+          if (sList.length > 0) setSelectedSubjectId(sList[0].id);
+        }
+      } catch (err: any) {
+        setErrorMsg(err.message || 'Failed to load selection metadata');
+      }
+    };
+    initMeta();
+  }, [isTeacherOnly]);
+
+  const availableSubjects =
+    isTeacherOnly && assignments.length > 0
+      ? subjects.filter((s) => assignments.some((a) => a.class_id === selectedClassId && a.subject_id === s.id))
+      : subjects;
+
+  useEffect(() => {
+    if (availableSubjects.length > 0 && !availableSubjects.some((s) => s.id === selectedSubjectId)) {
+      setSelectedSubjectId(availableSubjects[0].id);
+    }
+  }, [selectedClassId, availableSubjects, selectedSubjectId]);
+
+  const loadPeriodMarks = useCallback(async () => {
+    if (!selectedClassId || !selectedSubjectId || periods.length === 0) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setErrorMsg(null);
+    try {
+      const targetPeriods =
+        selectedPeriodId === 'ALL'
+          ? periods
+          : periods.filter((p) => p.id === selectedPeriodId);
+
+      const results = await Promise.all(
+        targetPeriods.map(async (p) => {
+          const grid = await apiRequest<{
+            assessment_id: string | null;
+            state: string;
+            max_mark: number;
+            students: PeriodGridStudent[];
+          }>(`/marks/grid?class_id=${selectedClassId}&subject_id=${selectedSubjectId}&period_id=${p.id}`);
+          return { period: p, grid };
+        })
+      );
+
+      const map: Record<number, PeriodColumnData> = {};
+      const rosterMap = new Map<string, { enrollment_id: string; admission_no: string | null; full_name: string }>();
+
+      results.forEach(({ period, grid }) => {
+        const stuMap: Record<string, { score: number | null; flag: string }> = {};
+        grid.students.forEach((st) => {
+          rosterMap.set(st.enrollment_id, {
+            enrollment_id: st.enrollment_id,
+            admission_no: st.admission_no,
+            full_name: st.full_name,
+          });
+          stuMap[st.enrollment_id] = { score: st.score, flag: st.flag };
+        });
+        map[period.id] = {
+          periodId: period.id,
+          label: period.label,
+          assessmentId: grid.assessment_id,
+          maxMark: grid.max_mark,
+          state: grid.state,
+          students: stuMap,
+        };
+      });
+
+      setPeriodDataMap(map);
+      setStudentList(Array.from(rosterMap.values()));
+
+      // If single period selected, ensure it's checked in selectedPeriodIds
+      if (selectedPeriodId !== 'ALL') {
+        setSelectedPeriodIds([selectedPeriodId]);
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to load period marks');
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedClassId, selectedSubjectId, selectedPeriodId, periods]);
+
+  useEffect(() => {
+    loadPeriodMarks();
+  }, [loadPeriodMarks]);
+
+  const visiblePeriods =
+    selectedPeriodId === 'ALL' ? periods : periods.filter((p) => p.id === selectedPeriodId);
+
+  const togglePeriod = (pid: number) => {
+    if (selectedPeriodIds.includes(pid)) {
+      setSelectedPeriodIds(selectedPeriodIds.filter((id) => id !== pid));
     } else {
-      setSelectedAssessmentIds([...selectedAssessmentIds, id]);
+      setSelectedPeriodIds([...selectedPeriodIds, pid]);
     }
   };
 
-  const handleWeightChange = (id: string, val: number) => {
-    setWeights((prev) => ({ ...prev, [id]: val }));
+  const handleWeightChange = (pid: number, val: number) => {
+    setWeights((prev) => ({ ...prev, [pid]: val }));
   };
 
-  const totalWeights = selectedAssessmentIds.reduce((sum, id) => sum + (weights[id] || 0), 0);
+  const totalWeights = selectedPeriodIds.reduce((sum, pid) => sum + (weights[pid] || 0), 0);
   const isWeightValid = method !== 'WEIGHTED' || totalWeights === 100;
+
+  const firstPeriodMax =
+    Object.values(periodDataMap)[0]?.maxMark || 100;
+
+  const computeStudentSelection = (enrollmentId: string) => {
+    const activePids = selectedPeriodIds.filter((pid) => periodDataMap[pid]);
+    const scores = activePids
+      .map((pid) => ({
+        pid,
+        score: periodDataMap[pid]?.students[enrollmentId]?.score ?? null,
+        max: periodDataMap[pid]?.maxMark || firstPeriodMax,
+      }))
+      .filter((x) => x.score !== null) as { pid: number; score: number; max: number }[];
+
+    if (scores.length === 0) return { val: 0, pct: 0 };
+
+    let computed = 0;
+    if (method === 'SINGLE') {
+      computed = scores[0].score;
+    } else if (method === 'AVERAGE') {
+      computed = scores.reduce((s, x) => s + x.score, 0) / scores.length;
+    } else if (method === 'SUM') {
+      computed = scores.reduce((s, x) => s + x.score, 0);
+    } else if (method === 'BEST_N') {
+      const sorted = [...scores].sort((a, b) => b.score - a.score).slice(0, bestN);
+      computed = sorted.reduce((s, x) => s + x.score, 0) / sorted.length;
+    } else if (method === 'WEIGHTED') {
+      computed = scores.reduce((s, x) => s + x.score * ((weights[x.pid] || 0) / 100), 0);
+    }
+
+    const denom = method === 'SUM' ? scores.reduce((s, x) => s + x.max, 0) : firstPeriodMax;
+    const pct = denom > 0 ? (computed / denom) * 100 : 0;
+    return { val: Number(computed.toFixed(1)), pct: Number(pct.toFixed(1)) };
+  };
 
   return (
     <div>
       <PageHeader
         title="Teacher Mark Selection & Continuous Assessment"
-        description="Choose which periodic marks and extra tests contribute to the term Continuous Assessment (CA) report."
+        description="Select a class, subject, and period to inspect real student marks and configure final Continuous Assessment (CA) rules."
       />
 
-      {/* Class & Subject Selector */}
+      {errorMsg && (
+        <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      {/* Class, Subject & Period Selector */}
       <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200 mb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4 flex-wrap">
           <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Class Section</label>
             <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(Number(e.target.value))}
               className="text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
             >
-              <option value="1 MSE A">1 MSE A (Mathematics - Science)</option>
-              <option value="1 MSE B">1 MSE B</option>
-              <option value="2 SME A">2 SME A</option>
-              <option value="3 SME A">3 SME A</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.display_name}
+                </option>
+              ))}
             </select>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Subject</label>
             <select
-              value={selectedSubject}
-              onChange={(e) => setSelectedSubject(e.target.value)}
+              value={selectedSubjectId}
+              onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
               className="text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
             >
-              <option value="MAT">MAT — Mathematics (Max /70)</option>
-              <option value="PHY">PHY — Physics (Max /70)</option>
-              <option value="CHE">CHE — Chemistry (Max /70)</option>
-              <option value="BIO">BIO — Biology (Max /70)</option>
+              {availableSubjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.code} {s.name ? `— ${s.name}` : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Period Filter</label>
+            <select
+              value={selectedPeriodId}
+              onChange={(e) => setSelectedPeriodId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+              className="text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+            >
+              <option value="ALL">All Periods (PR1–PR3 + Exam)</option>
+              {periods.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.label}
+                </option>
+              ))}
             </select>
           </div>
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="text-right">
-            <div className="text-xs text-slate-500 uppercase font-semibold">CA Target Max</div>
-            <div className="font-mono font-bold text-emerald-800 text-lg">/{contributesMax}</div>
-          </div>
-          <div className="h-8 w-px bg-slate-200" />
-          <div>
-            <span
-              className={`px-3 py-1 rounded-full text-xs font-semibold border ${
-                selectionState === 'VERIFIED'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                  : selectionState === 'SUBMITTED'
-                  ? 'bg-amber-50 text-amber-800 border-amber-300'
-                  : 'bg-blue-50 text-blue-800 border-blue-300'
-              }`}
-            >
-              {selectionState === 'VERIFIED' ? 'DOS Verified' : selectionState === 'SUBMITTED' ? 'Submitted (Awaiting DOS)' : 'Draft Selection'}
-            </span>
-          </div>
+          <span
+            className={`px-3 py-1 rounded-full text-xs font-bold border ${
+              selectionState === 'VERIFIED'
+                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                : selectionState === 'SUBMITTED'
+                ? 'bg-blue-50 text-blue-800 border-blue-200'
+                : 'bg-slate-100 text-slate-700 border-slate-300'
+            }`}
+          >
+            Selection Status: {selectionState}
+          </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-        {/* Method & Items Configurator */}
-        <div className="lg:col-span-1 space-y-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Left: Period Pool & Method Config */}
+        <div className="space-y-6">
           <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-            <div className="flex items-center gap-2 font-bold text-slate-900 text-sm mb-4">
+            <h3 className="font-bold text-slate-900 text-sm mb-1 flex items-center gap-2">
               <Sliders className="w-4 h-4 text-emerald-700" />
-              <span>Selection Rule & Method</span>
-            </div>
+              <span>1. Period Marks Pool</span>
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Select which periods contribute to Continuous Assessment.
+            </p>
 
-            <div className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Aggregation Method
-                </label>
-                <select
-                  value={method}
-                  onChange={(e: any) => setMethod(e.target.value)}
-                  className="w-full text-xs p-2 border border-slate-300 rounded-lg text-slate-800 bg-white font-medium"
-                >
-                  <option value="AVERAGE">AVERAGE — Mean of selected assessments</option>
-                  <option value="BEST_N">BEST_N — Take highest N scores</option>
-                  <option value="SINGLE">SINGLE — Take one definitive assessment</option>
-                  <option value="WEIGHTED">WEIGHTED — Custom percentage weights</option>
-                  <option value="SUM">SUM — Total score divided by total max</option>
-                </select>
-              </div>
-
-              {method === 'BEST_N' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                    Best N Count
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={selectedAssessmentIds.length}
-                    value={bestN}
-                    onChange={(e) => setBestN(parseInt(e.target.value) || 1)}
-                    className="w-full text-xs p-2 border border-slate-300 rounded-lg text-slate-800"
-                  />
-                  <div className="text-[11px] text-slate-500 mt-1">
-                    System takes the top {bestN} percentage scores for each student.
-                  </div>
-                </div>
-              )}
-
-              {method === 'WEIGHTED' && (
-                <div className={`p-3 rounded-lg border text-xs ${isWeightValid ? 'bg-slate-50 border-slate-200' : 'bg-red-50 border-red-200 text-red-700'}`}>
-                  <div className="flex items-center justify-between font-semibold">
-                    <span>Sum of Weights:</span>
-                    <span className="font-mono font-bold text-sm">{totalWeights}% / 100%</span>
-                  </div>
-                  {!isWeightValid && (
-                    <div className="text-[11px] text-red-600 mt-1">
-                      Weights must sum exactly to 100% before submission.
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Assessment Pool Selector */}
-          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs">
-            <div className="text-xs font-semibold uppercase text-slate-500 mb-3">
-              Included Assessments ({selectedAssessmentIds.length})
-            </div>
-            <div className="space-y-2">
-              {availableAssessments.map((a) => {
-                const isSelected = selectedAssessmentIds.includes(a.id);
+            <div className="space-y-2.5">
+              {visiblePeriods.map((p) => {
+                const isChecked = selectedPeriodIds.includes(p.id);
+                const pInfo = periodDataMap[p.id];
                 return (
                   <div
-                    key={a.id}
-                    className={`p-3 rounded-lg border transition-all ${
-                      isSelected
-                        ? 'border-emerald-500 bg-emerald-50/50'
-                        : 'border-slate-200 bg-white opacity-70'
+                    key={p.id}
+                    className={`p-3 rounded-lg border transition-colors ${
+                      isChecked ? 'border-emerald-300 bg-emerald-50/40' : 'border-slate-200 bg-white'
                     }`}
                   >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
+                    <label className="flex items-center justify-between cursor-pointer">
+                      <div className="flex items-center gap-2.5">
                         <input
                           type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleAssessment(a.id)}
-                          className="h-4 w-4 rounded-sm border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                          checked={isChecked}
+                          disabled={selectionState !== 'DRAFT'}
+                          onChange={() => togglePeriod(p.id)}
+                          className="rounded text-emerald-600 focus:ring-emerald-500"
                         />
                         <div>
-                          <div className="font-semibold text-xs text-slate-800">{a.name}</div>
-                          <div className="text-[11px] text-slate-500">{a.period} • Max /{a.maxMark}</div>
+                          <div className="font-semibold text-xs text-slate-800">{p.label}</div>
+                          <div className="text-[11px] text-slate-500">
+                            Max /{pInfo?.maxMark ?? firstPeriodMax} • {pInfo?.state ?? 'DRAFT'}
+                          </div>
                         </div>
                       </div>
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
-                        {a.state}
-                      </span>
-                    </div>
-
-                    {method === 'WEIGHTED' && isSelected && (
-                      <div className="mt-2.5 pt-2 border-t border-emerald-200 flex items-center justify-between text-xs">
-                        <span className="text-slate-600 font-medium">Weight:</span>
+                      {method === 'WEIGHTED' && isChecked && (
                         <div className="flex items-center gap-1">
                           <input
                             type="number"
-                            min={0}
-                            max={100}
-                            value={weights[a.id] || 0}
-                            onChange={(e) => handleWeightChange(a.id, parseInt(e.target.value) || 0)}
-                            className="w-16 p-1 text-right text-xs font-mono font-bold border border-slate-300 rounded bg-white"
+                            value={weights[p.id] || 0}
+                            onChange={(e) => handleWeightChange(p.id, Number(e.target.value))}
+                            className="w-14 text-right text-xs font-mono p-1 border border-slate-300 rounded"
                           />
-                          <span className="font-bold text-slate-500">%</span>
+                          <span className="text-xs text-slate-500">%</span>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </label>
                   </div>
                 );
               })}
             </div>
           </div>
+
+          <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-xs space-y-4">
+            <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+              <Calculator className="w-4 h-4 text-emerald-700" />
+              <span>2. Aggregation Method</span>
+            </h3>
+
+            <div>
+              <select
+                value={method}
+                disabled={selectionState !== 'DRAFT'}
+                onChange={(e) => setMethod(e.target.value as any)}
+                className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+              >
+                <option value="AVERAGE">AVERAGE (Mean of selected)</option>
+                <option value="BEST_N">BEST_N (Highest N scores)</option>
+                <option value="WEIGHTED">WEIGHTED (Custom % weights)</option>
+                <option value="SINGLE">SINGLE (One assessment)</option>
+                <option value="SUM">SUM (Total points)</option>
+              </select>
+            </div>
+
+            {method === 'BEST_N' && (
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">N Count</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={bestN}
+                  onChange={(e) => setBestN(Number(e.target.value))}
+                  className="w-full p-2 text-sm border border-slate-300 rounded-lg"
+                />
+              </div>
+            )}
+
+            {method === 'WEIGHTED' && (
+              <div className={`text-xs font-semibold ${isWeightValid ? 'text-emerald-700' : 'text-red-600'}`}>
+                Weight Sum: {totalWeights}% {isWeightValid ? '(Valid)' : '(Must equal 100%)'}
+              </div>
+            )}
+
+            <div className="pt-2 flex gap-2">
+              {selectionState === 'DRAFT' && (
+                <button
+                  type="button"
+                  disabled={!isWeightValid || selectedPeriodIds.length === 0}
+                  onClick={() => setSelectionState('SUBMITTED')}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold disabled:opacity-50"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Submit Selection</span>
+                </button>
+              )}
+              {selectionState === 'SUBMITTED' && (hasRole('DEAN_STUDIES') || hasRole('ADMIN')) && (
+                <button
+                  type="button"
+                  onClick={() => setSelectionState('VERIFIED')}
+                  className="flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  <span>Verify Selection</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Live Calculation Simulation Preview */}
-        <div className="lg:col-span-2">
-          <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Calculator className="w-4 h-4 text-emerald-700" />
-                <h3 className="font-bold text-slate-800 text-sm">
-                  Deterministic Calculation Engine Simulation
-                </h3>
-              </div>
-              <span className="text-xs font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Formula: {method}
-              </span>
+        {/* Right: Live Class Preview Table */}
+        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+          <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm">Live Student Marks Preview</h3>
+              <p className="text-xs text-slate-500">
+                Showing real enrolled students and marks for the selected class, subject, and period(s).
+              </p>
             </div>
+            <span className="text-xs font-mono font-bold text-emerald-800">
+              {studentList.length} Students
+            </span>
+          </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm border-collapse">
-                <thead className="bg-slate-50 text-slate-500 uppercase text-xs border-b border-slate-200 font-semibold">
-                  <tr>
-                    <th className="py-3 px-3 text-center w-12">Roll</th>
-                    <th className="py-3 px-3">Admission No</th>
-                    <th className="py-3 px-3">Student Name</th>
-                    <th className="py-3 px-3 text-right">PR1</th>
-                    <th className="py-3 px-3 text-right">PR2</th>
-                    <th className="py-3 px-3 text-right">PR3</th>
-                    <th className="py-3 px-3 text-right bg-emerald-50/50 text-emerald-900 font-bold">
-                      CA Score (/{contributesMax})
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold uppercase">
+                  <th className="py-2.5 px-3">Admission No</th>
+                  <th className="py-2.5 px-3">Student Name</th>
+                  {visiblePeriods.map((p) => (
+                    <th key={p.id} className="py-2.5 px-3 text-right">
+                      {p.label.replace('Periodic Report ', 'PR').replace('End-of-Term Exam', 'Exam')}
                     </th>
-                    <th className="py-3 px-3 text-right font-bold">CA %</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-mono text-xs text-slate-800">
-                  {students.map((s) => (
-                    <tr key={s.admissionNo} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-3 text-center font-bold text-slate-600">{s.roll}</td>
-                      <td className="py-2.5 px-3 font-semibold text-emerald-800">{s.admissionNo}</td>
-                      <td className="py-2.5 px-3 font-sans font-medium text-slate-900">{s.name}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">{s.pr1}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">{s.pr2}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-600">{s.pr3}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-emerald-800 bg-emerald-50/40 text-sm">
-                        {s.computedScore.toFixed(1)}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900">
-                        {s.percentage.toFixed(1)}%
-                      </td>
-                    </tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Actions Bar */}
-            <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between">
-              <div className="text-xs text-slate-500">
-                Rule 12: Per-student overrides are <span className="font-semibold text-slate-700">disabled by default</span>.
-              </div>
-              <div className="flex items-center gap-3">
-                {selectionState === 'DRAFT' && (
-                  <button
-                    onClick={() => setSelectionState('SUBMITTED')}
-                    disabled={!isWeightValid || selectedAssessmentIds.length === 0}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition-colors disabled:opacity-50"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Submit Selection to DOS</span>
-                  </button>
+                  <th className="py-2.5 px-3 text-right text-emerald-800">Computed</th>
+                  <th className="py-2.5 px-3 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {loading ? (
+                  <tr>
+                    <td colSpan={visiblePeriods.length + 4} className="py-10 text-center text-slate-400">
+                      Loading student marks for selected period...
+                    </td>
+                  </tr>
+                ) : studentList.length === 0 ? (
+                  <tr>
+                    <td colSpan={visiblePeriods.length + 4} className="py-10 text-center text-slate-400">
+                      No students enrolled in this class yet.
+                    </td>
+                  </tr>
+                ) : (
+                  studentList.map((st) => {
+                    const comp = computeStudentSelection(st.enrollment_id);
+                    return (
+                      <tr key={st.enrollment_id} className="hover:bg-slate-50/70">
+                        <td className="py-2.5 px-3 font-mono text-emerald-700 font-semibold">
+                          {st.admission_no || '—'}
+                        </td>
+                        <td className="py-2.5 px-3 font-semibold text-slate-800">{st.full_name}</td>
+                        {visiblePeriods.map((p) => {
+                          const cell = periodDataMap[p.id]?.students[st.enrollment_id];
+                          return (
+                            <td key={p.id} className="py-2.5 px-3 text-right font-mono">
+                              {cell?.flag === 'ABSENT' ? (
+                                <span className="text-red-600 font-semibold">ABS</span>
+                              ) : cell?.score !== null && cell?.score !== undefined ? (
+                                cell.score
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-800">
+                          {comp.val}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-bold text-slate-800">{comp.pct}%</td>
+                      </tr>
+                    );
+                  })
                 )}
-                {selectionState === 'SUBMITTED' && (hasRole('DEAN_STUDIES') || hasRole('ADMIN')) && (
-                  <button
-                    onClick={() => setSelectionState('VERIFIED')}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition-colors"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Verify Selection</span>
-                  </button>
-                )}
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
