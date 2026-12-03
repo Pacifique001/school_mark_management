@@ -443,14 +443,19 @@ async def seed_workload():
         assignments_created = 0
 
         for no, full_name, _qual, load in WORKLOAD_TEACHERS:
-            staff_no = f"TTC-T-{no:03d}"
+            staff_no = f"TTC-WL-{no:03d}"
             username = _make_username(full_name, no)
             email = f"{username}@ttcsave.rw"
 
-            # Check existing teacher by staff_no or username
+            # Check existing teacher by username or staff_no
             t_res = await session.execute(
-                text("SELECT id, user_id FROM people.teachers WHERE staff_no = :sn"),
-                {"sn": staff_no},
+                text("""
+                    SELECT t.id, t.user_id
+                    FROM people.teachers t
+                    JOIN iam.users u ON u.id = t.user_id
+                    WHERE u.username = :u OR t.staff_no = :sn
+                """),
+                {"u": username, "sn": staff_no},
             )
             t_row = t_res.mappings().first()
 

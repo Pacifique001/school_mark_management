@@ -1,78 +1,105 @@
 import React, { useState } from 'react';
-import { Upload, X, AlertCircle, CheckCircle2, FileSpreadsheet } from 'lucide-react';
+import { Upload, X, AlertCircle, CheckCircle2, FileSpreadsheet, Download } from 'lucide-react';
+import { getStoredToken } from '@/lib/api';
 
 interface RosterImportModalProps {
   isOpen: boolean;
   onClose: () => void;
+  classId: number | null;
   classSectionName: string;
-  onImportSuccess?: (count: number) => void;
+  onImportSuccess?: () => void;
 }
 
 export const RosterImportModal: React.FC<RosterImportModalProps> = ({
   isOpen,
   onClose,
+  classId,
   classSectionName,
   onImportSuccess,
 }) => {
-  const [csvText, setCsvText] = useState(
-    "Roll,AdmissionNo,FirstName,LastName,Gender\n1,TTC/2026/001,Jean,Mugisha,M\n2,TTC/2026/002,Alice,Uwase,F\n3,TTC/2026/003,Eric,Habimana,M"
-  );
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [report, setReport] = useState<{ total: number; enrolled: number; errors: string[] } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [report, setReport] = useState<{
+    total_processed: number;
+    created_students: number;
+    existing_students: number;
+    enrolled_students: number;
+    errors: string[];
+  } | null>(null);
 
   if (!isOpen) return null;
 
-  const handleImport = () => {
-    setIsProcessing(true);
-    // Parse CSV lines
-    const lines = csvText.trim().split('\n');
-    const dataLines = lines.slice(1);
-
-    const errors: string[] = [];
-    let enrolled = 0;
-
-    dataLines.forEach((line, idx) => {
-      const parts = line.split(',').map((p) => p.trim());
-      if (parts.length < 5) {
-        errors.push(`Line ${idx + 2}: Insufficient columns (expected Roll, AdmissionNo, FirstName, LastName, Gender)`);
-        return;
-      }
-      const [_, adm, fname, lname, gen] = parts;
-      if (!adm) {
-        errors.push(`Line ${idx + 2}: Admission number is required`);
-        return;
-      }
-      if (!fname || !lname) {
-        errors.push(`Line ${idx + 2}: Student first and last names are required`);
-        return;
-      }
-      if (!['M', 'F'].includes(gen.toUpperCase())) {
-        errors.push(`Line ${idx + 2}: Gender must be M or F (got '${gen}')`);
-        return;
-      }
-      enrolled++;
-    });
-
-    setTimeout(() => {
-      setReport({
-        total: dataLines.length,
-        enrolled,
-        errors,
+  const handleDownloadTemplate = async () => {
+    setErrorMsg(null);
+    try {
+      const token = getStoredToken();
+      const res = await fetch('/api/v1/imports/students-template', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
-      setIsProcessing(false);
-      if (errors.length === 0 && onImportSuccess) {
-        onImportSuccess(enrolled);
+      if (!res.ok) throw new Error('Failed to download Excel template');
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'ttc_save_student_roster_template.xlsx';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Could not download template');
+    }
+  };
+
+  const handleImport = async () => {
+    if (!selectedFile) {
+      setErrorMsg('Please select an Excel (.xlsx) or CSV (.csv) file first.');
+      return;
+    }
+    setIsProcessing(true);
+    setErrorMsg(null);
+    setReport(null);
+
+    try {
+      const token = getStoredToken();
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+      if (classId) {
+        formData.append('class_id', String(classId));
       }
-    }, 600);
+
+      const res = await fetch('/api/v1/imports/students-excel', {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Import failed');
+      }
+
+      setReport(data);
+      if (onImportSuccess) {
+        onImportSuccess();
+      }
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to upload and process roster file');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl overflow-hidden">
         <div className="p-4 px-6 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-5 h-5 text-emerald-700" />
-            <h3 className="font-bold text-slate-800 text-base">Import Class Roster: {classSectionName}</h3>
+            <h3 className="font-bold text-slate-800 text-base">
+              Import Excel / CSV Roster {classSectionName ? `— ${classSectionName}` : ''}
+            </h3>
           </div>
           <button onClick={onClose} className="p-1 rounded-md text-slate-400 hover:text-slate-600">
             <X className="w-5 h-5" />
@@ -80,68 +107,82 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
         </div>
 
         <div className="p-6 space-y-4">
-          <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200">
-            <span className="font-semibold text-slate-800">Rule 5 Enforcement:</span> Student identity is{' '}
-            <span className="font-mono font-bold">UUID + Admission Number</span>, never name. Admission number is mandatory on every row to prevent duplicate or ambiguous rosters across classes.
+          <div className="text-xs text-slate-600 bg-slate-50 p-3 rounded-lg border border-slate-200 flex items-center justify-between gap-3">
+            <div>
+              <span className="font-semibold text-slate-800">Aligned Columns:</span>{' '}
+              <span className="font-mono">AdmissionNo, FullName, Gender (M/F), DateOfBirth, Phone, GuardianName, GuardianPhone</span>
+            </div>
+            <button
+              type="button"
+              onClick={handleDownloadTemplate}
+              className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-semibold text-xs"
+            >
+              <Download className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Excel Template</span>
+            </button>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase text-slate-700 mb-1">
-              Roster CSV Data (Paste from Excel or Sheet)
+            <label className="block text-xs font-semibold uppercase text-slate-700 mb-2">
+              Upload Excel (.xlsx) or CSV (.csv) File
             </label>
-            <textarea
-              rows={6}
-              value={csvText}
-              onChange={(e) => setCsvText(e.target.value)}
-              className="w-full p-2.5 font-mono text-xs border border-slate-300 rounded-lg text-slate-900 focus:ring-2 focus:ring-emerald-500"
+            <input
+              type="file"
+              accept=".xlsx,.xlsm,.csv"
+              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              className="block w-full text-xs text-slate-700 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-800 hover:file:bg-emerald-100 border border-slate-300 rounded-lg p-1.5"
             />
-            <div className="text-[11px] text-slate-400 mt-1">
-              Expected format: Roll,AdmissionNumber,FirstName,LastName,Gender
-            </div>
+            {selectedFile && (
+              <div className="text-xs text-emerald-700 font-medium mt-1">
+                Selected: {selectedFile.name} ({Math.round(selectedFile.size / 1024)} KB)
+              </div>
+            )}
           </div>
 
+          {errorMsg && (
+            <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
           {report && (
-            <div className={`p-4 rounded-lg border text-sm ${report.errors.length ? 'bg-amber-50 border-amber-200' : 'bg-emerald-50 border-emerald-200'}`}>
-              <div className="flex items-center gap-2 font-bold mb-1">
-                {report.errors.length ? (
-                  <>
-                    <AlertCircle className="w-4 h-4 text-amber-600" />
-                    <span className="text-amber-800">Import Processed with Notices ({report.enrolled}/{report.total} enrolled)</span>
-                  </>
+            <div className="p-4 rounded-lg border bg-slate-50 border-slate-200 space-y-2">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
+                {report.errors.length === 0 ? (
+                  <CheckCircle2 className="w-5 h-5 text-emerald-600" />
                 ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span className="text-emerald-800">All {report.enrolled} students enrolled successfully!</span>
-                  </>
+                  <AlertCircle className="w-5 h-5 text-amber-600" />
                 )}
+                <span>
+                  Processed {report.total_processed} rows • Created: {report.created_students} • Existing: {report.existing_students} • Enrolled: {report.enrolled_students}
+                </span>
               </div>
               {report.errors.length > 0 && (
-                <ul className="text-xs text-amber-700 list-disc pl-5 mt-2 space-y-1">
-                  {report.errors.map((e, i) => (
-                    <li key={i}>{e}</li>
+                <div className="text-xs text-red-600 space-y-1 max-h-32 overflow-y-auto pt-2 border-t border-slate-200">
+                  {report.errors.map((err, i) => (
+                    <div key={i}>• {err}</div>
                   ))}
-                </ul>
+                </div>
               )}
             </div>
           )}
         </div>
 
-        <div className="p-4 px-6 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-3">
+        <div className="p-4 px-6 border-t border-slate-200 bg-slate-50 flex justify-end gap-3">
           <button
-            type="button"
             onClick={onClose}
-            className="px-4 py-2 text-sm font-semibold text-slate-600 hover:text-slate-800"
+            className="px-4 py-2 text-xs font-semibold text-slate-600 hover:text-slate-800"
           >
-            Cancel
+            Close
           </button>
           <button
-            type="button"
             onClick={handleImport}
-            disabled={isProcessing}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-sm shadow-sm transition-colors disabled:opacity-50"
+            disabled={isProcessing || !selectedFile}
+            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs transition-colors disabled:opacity-50"
           >
             <Upload className="w-4 h-4" />
-            <span>{isProcessing ? 'Importing...' : 'Validate & Import'}</span>
+            <span>{isProcessing ? 'Importing...' : 'Upload & Import Roster'}</span>
           </button>
         </div>
       </div>

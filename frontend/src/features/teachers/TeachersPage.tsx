@@ -7,6 +7,7 @@ import {
   BookOpen,
   Users,
   Plus,
+  Pencil,
   Trash2,
   X,
   AlertCircle,
@@ -79,6 +80,14 @@ export const TeachersPage: React.FC = () => {
   const [aTeacherId, setATeacherId] = useState('');
   const [aClassId, setAClassId] = useState<number>(0);
   const [aSubjectId, setASubjectId] = useState<number>(0);
+
+  // Edit Teacher Modal State
+  const [editingTeacher, setEditingTeacher] = useState<TeacherItem | null>(null);
+  const [eFullName, setEFullName] = useState('');
+  const [eStaffNo, setEStaffNo] = useState('');
+  const [eEmail, setEEmail] = useState('');
+  const [ePhone, setEPhone] = useState('');
+  const [eIsActive, setEIsActive] = useState(true);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -177,6 +186,55 @@ export const TeachersPage: React.FC = () => {
     }
   };
 
+  const openEditTeacher = (t: TeacherItem) => {
+    setEditingTeacher(t);
+    setEFullName(t.full_name);
+    setEStaffNo(t.staff_no || '');
+    setEEmail(t.email || '');
+    setEPhone(t.phone || '');
+    setEIsActive(t.is_active);
+  };
+
+  const handleUpdateTeacher = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingTeacher) return;
+    setSubmitting(true);
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest(`/teachers/${editingTeacher.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          full_name: eFullName.trim(),
+          staff_no: eStaffNo.trim() || null,
+          email: eEmail.trim() || null,
+          phone: ePhone.trim() || null,
+          is_active: eIsActive,
+        }),
+      });
+      setSuccessMsg(`Teacher '${eFullName.trim()}' updated.`);
+      setEditingTeacher(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update teacher');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteTeacher = async (t: TeacherItem) => {
+    if (!window.confirm(`Delete teacher '${t.full_name}' and remove their course assignments?`)) return;
+    setError(null);
+    setSuccessMsg(null);
+    try {
+      await apiRequest(`/teachers/${t.id}`, { method: 'DELETE' });
+      setSuccessMsg(`Teacher '${t.full_name}' removed.`);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to delete teacher');
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -259,12 +317,13 @@ export const TeachersPage: React.FC = () => {
                 <th className="py-3 px-4">Email</th>
                 <th className="py-3 px-4">Phone</th>
                 <th className="py-3 px-4">Status</th>
+                {canManageTeachers && <th className="py-3 px-4 text-right">Actions</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {teachers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                  <td colSpan={7} className="py-8 text-center text-slate-400">
                     No teachers registered yet.
                   </td>
                 </tr>
@@ -285,6 +344,24 @@ export const TeachersPage: React.FC = () => {
                         {t.is_active ? 'Active' : 'Inactive'}
                       </span>
                     </td>
+                    {canManageTeachers && (
+                      <td className="py-3 px-4 text-right whitespace-nowrap">
+                        <button
+                          onClick={() => openEditTeacher(t)}
+                          title="Edit Teacher"
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 transition-colors mr-1"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteTeacher(t)}
+                          title="Delete Teacher"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -508,6 +585,90 @@ export const TeachersPage: React.FC = () => {
                   className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
                 >
                   {submitting ? 'Assigning...' : 'Assign Course'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Teacher Modal */}
+      {editingTeacher && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Edit Teacher</h3>
+              <button onClick={() => setEditingTeacher(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateTeacher} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={eFullName}
+                  onChange={(e) => setEFullName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Staff No</label>
+                  <input
+                    type="text"
+                    value={eStaffNo}
+                    onChange={(e) => setEStaffNo(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+                  <select
+                    value={eIsActive ? 'true' : 'false'}
+                    onChange={(e) => setEIsActive(e.target.value === 'true')}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
+                  >
+                    <option value="true">Active</option>
+                    <option value="false">Inactive</option>
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Email</label>
+                  <input
+                    type="email"
+                    value={eEmail}
+                    onChange={(e) => setEEmail(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">Phone</label>
+                  <input
+                    type="text"
+                    value={ePhone}
+                    onChange={(e) => setEPhone(e.target.value)}
+                    className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingTeacher(null)}
+                  className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50"
+                >
+                  {submitting ? 'Updating...' : 'Save Changes'}
                 </button>
               </div>
             </form>

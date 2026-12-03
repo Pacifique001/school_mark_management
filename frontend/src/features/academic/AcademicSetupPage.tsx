@@ -9,6 +9,8 @@ import {
   BookOpen,
   GraduationCap,
   Plus,
+  Pencil,
+  Trash2,
   X,
   AlertCircle,
   CheckCircle2,
@@ -92,6 +94,20 @@ export const AcademicSetupPage: React.FC = () => {
   const [clsComboId, setClsComboId] = useState<number>(0);
   const [clsStream, setClsStream] = useState('A');
   const [clsDisplayName, setClsDisplayName] = useState('');
+
+  // Edit modals
+  const [editingClass, setEditingClass] = useState<ClassSection | null>(null);
+  const [editClassName, setEditClassName] = useState('');
+  const [editClassStream, setEditClassStream] = useState('');
+
+  const [editingCombo, setEditingCombo] = useState<Combination | null>(null);
+  const [editComboCode, setEditComboCode] = useState('');
+  const [editComboName, setEditComboName] = useState('');
+
+  const [editingSubject, setEditingSubject] = useState<Subject | null>(null);
+  const [editSubjCode, setEditSubjCode] = useState('');
+  const [editSubjName, setEditSubjName] = useState('');
+  const [editSubjCategory, setEditSubjCategory] = useState('academic');
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -207,6 +223,106 @@ export const AcademicSetupPage: React.FC = () => {
       setError(err.message || 'Failed to create class section');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleUpdateClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingClass) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiRequest(`/classes/${editingClass.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ display_name: editClassName.trim(), stream: editClassStream.trim().toUpperCase() }),
+      });
+      setSuccessMsg('Class updated.');
+      setEditingClass(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update class');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteClass = async (cls: ClassSection) => {
+    if (!window.confirm(`Delete class '${cls.display_name}'?`)) return;
+    setError(null);
+    try {
+      await apiRequest(`/classes/${cls.id}`, { method: 'DELETE' });
+      setSuccessMsg(`Class '${cls.display_name}' deleted.`);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Cannot delete class (may have enrollments or marks)');
+    }
+  };
+
+  const handleUpdateCombo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingCombo) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiRequest(`/combinations/${editingCombo.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ code: editComboCode.trim().toUpperCase(), name: editComboName.trim() }),
+      });
+      setSuccessMsg('Combination updated.');
+      setEditingCombo(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update combination');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteCombo = async (c: Combination) => {
+    if (!window.confirm(`Delete combination '${c.code}'?`)) return;
+    setError(null);
+    try {
+      await apiRequest(`/combinations/${c.id}`, { method: 'DELETE' });
+      setSuccessMsg(`Combination '${c.code}' deleted.`);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Cannot delete combination (in use by classes)');
+    }
+  };
+
+  const handleUpdateSubject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSubject) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await apiRequest(`/subjects/${editingSubject.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          code: editSubjCode.trim().toUpperCase(),
+          name: editSubjName.trim() || null,
+          category: editSubjCategory || null,
+        }),
+      });
+      setSuccessMsg('Course updated.');
+      setEditingSubject(null);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update course');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeleteSubject = async (s: Subject) => {
+    if (!window.confirm(`Delete course '${s.code}'?`)) return;
+    setError(null);
+    try {
+      await apiRequest(`/subjects/${s.id}`, { method: 'DELETE' });
+      setSuccessMsg(`Course '${s.code}' deleted.`);
+      await loadData();
+    } catch (err: any) {
+      setError(err.message || 'Cannot delete course (assigned to teachers or templates)');
     }
   };
 
@@ -326,6 +442,7 @@ export const AcademicSetupPage: React.FC = () => {
                     <th className="py-3 px-4">Level</th>
                     <th className="py-3 px-4">Combination</th>
                     <th className="py-3 px-4">Stream</th>
+                    {canConfig && <th className="py-3 px-4 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -337,6 +454,28 @@ export const AcademicSetupPage: React.FC = () => {
                         {comboMap[cls.combination_id]?.code || cls.combination_id}
                       </td>
                       <td className="py-3 px-4 text-slate-600">{cls.stream || '—'}</td>
+                      {canConfig && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setEditingClass(cls);
+                              setEditClassName(cls.display_name);
+                              setEditClassStream(cls.stream);
+                            }}
+                            title="Edit Class"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 mr-1"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteClass(cls)}
+                            title="Delete Class"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -352,6 +491,7 @@ export const AcademicSetupPage: React.FC = () => {
                     <th className="py-3 px-4">Code</th>
                     <th className="py-3 px-4">Combination Full Name</th>
                     <th className="py-3 px-4">Status</th>
+                    {canConfig && <th className="py-3 px-4 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -364,6 +504,28 @@ export const AcademicSetupPage: React.FC = () => {
                           {c.is_active ? 'Active' : 'Inactive'}
                         </span>
                       </td>
+                      {canConfig && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setEditingCombo(c);
+                              setEditComboCode(c.code);
+                              setEditComboName(c.name);
+                            }}
+                            title="Edit Combination"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 mr-1"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteCombo(c)}
+                            title="Delete Combination"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -379,6 +541,7 @@ export const AcademicSetupPage: React.FC = () => {
                     <th className="py-3 px-4">Code</th>
                     <th className="py-3 px-4">Course / Subject Name</th>
                     <th className="py-3 px-4">Category</th>
+                    {canConfig && <th className="py-3 px-4 text-right">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -400,6 +563,29 @@ export const AcademicSetupPage: React.FC = () => {
                           {s.category || 'UNCONFIRMED'}
                         </span>
                       </td>
+                      {canConfig && (
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            onClick={() => {
+                              setEditingSubject(s);
+                              setEditSubjCode(s.code);
+                              setEditSubjName(s.name || '');
+                              setEditSubjCategory(s.category || 'academic');
+                            }}
+                            title="Edit Course"
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 mr-1"
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteSubject(s)}
+                            title="Delete Course"
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -643,6 +829,109 @@ export const AcademicSetupPage: React.FC = () => {
                 >
                   {submitting ? 'Creating...' : 'Create Class'}
                 </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Class Modal */}
+      {editingClass && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Edit Class Section</h3>
+              <button onClick={() => setEditingClass(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateClass} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Display Name *</label>
+                <input
+                  type="text"
+                  required
+                  value={editClassName}
+                  onChange={(e) => setEditClassName(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Stream</label>
+                <input
+                  type="text"
+                  value={editClassStream}
+                  onChange={(e) => setEditClassStream(e.target.value)}
+                  className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setEditingClass(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
+                <button type="submit" disabled={submitting} className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Combination Modal */}
+      {editingCombo && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Edit Combination</h3>
+              <button onClick={() => setEditingCombo(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateCombo} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Code *</label>
+                <input type="text" required value={editComboCode} onChange={(e) => setEditComboCode(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Full Name *</label>
+                <input type="text" required value={editComboName} onChange={(e) => setEditComboName(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setEditingCombo(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
+                <button type="submit" disabled={submitting} className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50">Save Changes</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Subject Modal */}
+      {editingSubject && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 border border-slate-200">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-bold text-slate-900">Edit Course / Subject</h3>
+              <button onClick={() => setEditingSubject(null)} className="text-slate-400 hover:text-slate-700">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleUpdateSubject} className="space-y-3.5 text-sm">
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Course Code *</label>
+                <input type="text" required value={editSubjCode} onChange={(e) => setEditSubjCode(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg uppercase" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Course Full Name</label>
+                <input type="text" value={editSubjName} onChange={(e) => setEditSubjName(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-600 mb-1">Category</label>
+                <select value={editSubjCategory} onChange={(e) => setEditSubjCategory(e.target.value)} className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white">
+                  <option value="academic">Academic</option>
+                  <option value="teaching_practice">Teaching Practice</option>
+                  <option value="cocurricular">Co-curricular</option>
+                </select>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button type="button" onClick={() => setEditingSubject(null)} className="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 font-semibold text-xs">Cancel</button>
+                <button type="submit" disabled={submitting} className="px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs disabled:opacity-50">Save Changes</button>
               </div>
             </form>
           </div>

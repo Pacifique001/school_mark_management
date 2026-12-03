@@ -73,6 +73,12 @@ class CombinationCreate(BaseModel):
     is_active: bool = True
 
 
+class CombinationUpdate(BaseModel):
+    code: Optional[str] = None
+    name: Optional[str] = None
+    is_active: Optional[bool] = None
+
+
 class ClassResponse(BaseModel):
     id: int
     academic_year_id: int
@@ -92,6 +98,12 @@ class ClassCreate(BaseModel):
     class_teacher_id: Optional[uuid.UUID] = None
 
 
+class ClassUpdate(BaseModel):
+    stream: Optional[str] = None
+    display_name: Optional[str] = None
+    class_teacher_id: Optional[uuid.UUID] = None
+
+
 class SubjectResponse(BaseModel):
     id: int
     code: str
@@ -105,6 +117,13 @@ class SubjectCreate(BaseModel):
     name: Optional[str] = None
     category: Optional[str] = None
     is_active: bool = True
+
+
+class SubjectUpdate(BaseModel):
+    code: Optional[str] = None
+    name: Optional[str] = None
+    category: Optional[str] = None
+    is_active: Optional[bool] = None
 
 
 class SubjectAliasResponse(BaseModel):

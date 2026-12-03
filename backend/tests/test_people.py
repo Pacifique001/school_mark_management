@@ -20,9 +20,8 @@ async def test_student_duplicate_admission_number_raises_conflict():
     mock_db.execute.return_value = mock_res
 
     req = StudentCreateRequest(
-        admission_number="TTC/2026/001",
-        first_name="Jean",
-        last_name="Mugisha",
+        admission_no="TTC/2026/001",
+        full_name="Jean Mugisha",
         gender="M",
     )
 

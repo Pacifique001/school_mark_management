@@ -21,23 +21,23 @@ async def log_audit_event(
 
     stmt = text("""
         INSERT INTO ops.audit_logs (
-            id, user_id, action, resource_type, resource_id,
-            payload_before, payload_after, ip_address, created_at
+            actor_id, ip, action, entity, entity_id,
+            before, after, at
         ) VALUES (
-            gen_random_uuid(), :user_id, :action, :resource_type, :resource_id,
-            CAST(:payload_before AS jsonb), CAST(:payload_after AS jsonb), :ip_address, NOW()
+            :actor_id, CAST(:ip AS inet), :action, :entity, :entity_id,
+            CAST(:before AS jsonb), CAST(:after AS jsonb), NOW()
         )
     """)
 
     await session.execute(
         stmt,
         {
-            "user_id": user_id,
+            "actor_id": user_id,
+            "ip": ip_address,
             "action": action,
-            "resource_type": resource_type,
-            "resource_id": str(resource_id) if resource_id else None,
-            "payload_before": json.dumps(payload_before) if payload_before else None,
-            "payload_after": json.dumps(payload_after) if payload_after else None,
-            "ip_address": ip_address,
+            "entity": resource_type,
+            "entity_id": str(resource_id) if resource_id else None,
+            "before": json.dumps(payload_before, default=str) if payload_before else None,
+            "after": json.dumps(payload_after, default=str) if payload_after else None,
         },
     )

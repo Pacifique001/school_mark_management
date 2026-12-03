@@ -1,3 +1,6 @@
+import csv
+import io
+from datetime import date, datetime
 from typing import Dict, List, Optional
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -105,3 +108,190 @@ class ImportService:
 
         await self.db.commit()
         return report
+
+    @staticmethod
+    def build_excel_template() -> bytes:
+        import openpyxl
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Student_Roster"
+        headers = [
+            "AdmissionNo",
+            "FullName",
+            "Gender",
+            "DateOfBirth",
+            "Phone",
+            "GuardianName",
+            "GuardianPhone",
+        ]
+        ws.append(headers)
+        ws.append([
+            "TTC/2026/001",
+            "UWASE Alice",
+            "F",
+            "2008-04-12",
+            "+250788000001",
+            "MUKAMANA Jeanne",
+            "+250788111111",
+        ])
+        ws.append([
+            "TTC/2026/002",
+            "MUGISHA Jean de Dieu",
+            "M",
+            "2008-07-21",
+            "+250788000002",
+            "HABIMANA Paul",
+            "+250788222222",
+        ])
+        buf = io.BytesIO()
+        wb.save(buf)
+        return buf.getvalue()
+
+    async def import_students_file(
+        self,
+        filename: str,
+        content: bytes,
+        class_id: Optional[int] = None,
+        author_id: Optional[str] = None,
+    ) -> Dict:
+        rows_data: List[Dict[str, str]] = []
+        lower_name = (filename or "").lower()
+
+        if lower_name.endswith(".xlsx") or lower_name.endswith(".xlsm"):
+            import openpyxl
+            wb = openpyxl.load_workbook(io.BytesIO(content), data_only=True)
+            ws = wb.active
+            raw_rows = list(ws.iter_rows(values_only=True))
+            if not raw_rows:
+                return {"total_processed": 0, "created_students": 0, "existing_students": 0, "enrolled_students": 0, "errors": ["Empty Excel workbook"]}
+            headers = [str(h or "").strip().lower().replace(" ", "").replace("_", "") for h in raw_rows[0]]
+            for r in raw_rows[1:]:
+                if not any(r):
+                    continue
+                row_dict = {headers[i]: str(r[i]).strip() if r[i] is not None else "" for i in range(min(len(headers), len(r)))}
+                rows_data.append(row_dict)
+        else:
+            text_data = content.decode("utf-8-sig", errors="replace")
+            reader = csv.DictReader(io.StringIO(text_data))
+            for r in reader:
+                row_dict = {(k or "").strip().lower().replace(" ", "").replace("_", ""): (v or "").strip() for k, v in r.items()}
+                if any(row_dict.values()):
+                    rows_data.append(row_dict)
+
+        created = 0
+        existing = 0
+        enrolled = 0
+        errors: List[str] = []
+
+        for idx, r in enumerate(rows_data, start=2):
+            adm = r.get("admissionno") or r.get("admissionnumber") or r.get("registrationnumber") or r.get("regno") or ""
+            full_name = r.get("fullname") or r.get("studentname") or r.get("name") or ""
+            if not full_name:
+                fn = r.get("firstname") or r.get("givennames") or ""
+                ln = r.get("lastname") or r.get("surname") or ""
+                full_name = f"{ln} {fn}".strip()
+            gender = (r.get("gender") or r.get("sex") or "").upper()[:1]
+            dob_str = r.get("dateofbirth") or r.get("dob") or ""
+            phone = r.get("phone") or ""
+            g_name = r.get("guardianname") or r.get("parentname") or ""
+            g_phone = r.get("guardianphone") or r.get("parentphone") or ""
+
+            if not adm:
+                errors.append(f"Row {idx}: AdmissionNo is required")
+                continue
+            if not full_name:
+                errors.append(f"Row {idx} ({adm}): FullName is required")
+                continue
+            if gender not in ("M", "F"):
+                errors.append(f"Row {idx} ({adm}): Gender must be M or F (got '{gender}')")
+                continue
+
+            dob_val: Optional[date] = None
+            if dob_str:
+                for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%Y-%m-%d %H:%M:%S"):
+                    try:
+                        dob_val = datetime.strptime(dob_str[:10], fmt[:8] if fmt.endswith("%H:%M:%S") else fmt).date()
+                        break
+                    except ValueError:
+                        continue
+
+            s_res = await self.db.execute(
+                text("SELECT id FROM people.students WHERE admission_no = :adm"),
+                {"adm": adm},
+            )
+            s_id = s_res.scalar()
+            if s_id:
+                existing += 1
+            else:
+                s_id = uuid.uuid4()
+                parts = full_name.split(None, 1)
+                surname = parts[0] if parts else full_name
+                given = parts[1] if len(parts) > 1 else ""
+                await self.db.execute(
+                    text("""
+                        INSERT INTO people.students (
+                            id, admission_no, full_name, surname, given_names,
+                            gender, date_of_birth, phone, status, created_at, updated_at
+                        ) VALUES (
+                            :id, :adm, :fn, :sur, :giv,
+                            :gen, :dob, :ph, 'ACTIVE', NOW(), NOW()
+                        )
+                    """),
+                    {
+                        "id": s_id,
+                        "adm": adm,
+                        "fn": full_name,
+                        "sur": surname,
+                        "giv": given,
+                        "gen": gender,
+                        "dob": dob_val,
+                        "ph": phone or None,
+                    },
+                )
+                created += 1
+
+                if g_name:
+                    await self.db.execute(
+                        text("""
+                            INSERT INTO people.guardians (id, student_id, full_name, relationship, phone)
+                            VALUES (gen_random_uuid(), :sid, :gn, 'Parent', :gp)
+                        """),
+                        {"sid": s_id, "gn": g_name, "gp": g_phone or None},
+                    )
+
+            if class_id:
+                enr_res = await self.db.execute(
+                    text("SELECT id FROM people.enrollments WHERE student_id = :sid AND class_id = :cid"),
+                    {"sid": s_id, "cid": class_id},
+                )
+                if not enr_res.first():
+                    await self.db.execute(
+                        text("UPDATE people.enrollments SET status = 'PROMOTED', left_on = CURRENT_DATE WHERE student_id = :sid AND status = 'ACTIVE'"),
+                        {"sid": s_id},
+                    )
+                    await self.db.execute(
+                        text("""
+                            INSERT INTO people.enrollments (id, student_id, class_id, status, joined_on)
+                            VALUES (gen_random_uuid(), :sid, :cid, 'ACTIVE', CURRENT_DATE)
+                        """),
+                        {"sid": s_id, "cid": class_id},
+                    )
+                    enrolled += 1
+
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="ROSTER_EXCEL_IMPORTED",
+                resource_type="people.students",
+                payload_after={"filename": filename, "created": created, "existing": existing, "enrolled": enrolled},
+            )
+
+        await self.db.commit()
+        return {
+            "total_processed": len(rows_data),
+            "created_students": created,
+            "existing_students": existing,
+            "enrolled_students": enrolled,
+            "errors": errors,
+        }

@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.core.deps import CurrentUser, get_current_user, require_any
-from .schemas import TeacherCreateRequest, TeacherResponse
+from .schemas import TeacherCreateRequest, TeacherUpdateRequest, TeacherResponse
 from .service import TeacherService
 
 router = APIRouter(prefix="/teachers", tags=["Teachers"])
@@ -38,3 +38,24 @@ async def get_teacher(
 ):
     service = TeacherService(db)
     return await service.get_teacher(teacher_id)
+
+
+@router.patch("/{teacher_id}", response_model=TeacherResponse)
+async def update_teacher(
+    teacher_id: uuid.UUID,
+    req: TeacherUpdateRequest,
+    current_user: CurrentUser = Depends(require_any(["teachers.assign", "users.manage"])),
+    db: AsyncSession = Depends(get_db),
+):
+    service = TeacherService(db)
+    return await service.update_teacher(teacher_id, req, author_id=str(current_user.id))
+
+
+@router.delete("/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_teacher(
+    teacher_id: uuid.UUID,
+    current_user: CurrentUser = Depends(require_any(["teachers.assign", "users.manage"])),
+    db: AsyncSession = Depends(get_db),
+):
+    service = TeacherService(db)
+    await service.delete_teacher(teacher_id, author_id=str(current_user.id))

@@ -81,6 +81,32 @@ class AcademicService:
         await self.db.commit()
         return dict(res.mappings().first())
 
+    async def update_combination(self, comb_id: int, data: Dict) -> Dict:
+        sets = [f"{k} = :{k}" for k, v in data.items() if v is not None]
+        if sets:
+            params = {k: v for k, v in data.items() if v is not None}
+            params["id"] = comb_id
+            res = await self.db.execute(
+                text(f"UPDATE acad.combinations SET {', '.join(sets)} WHERE id = :id RETURNING id, code, name, is_active"),
+                params,
+            )
+            row = res.mappings().first()
+            if not row:
+                raise NotFoundError(f"Combination {comb_id} not found")
+            await self.db.commit()
+            return dict(row)
+        res = await self.db.execute(text("SELECT id, code, name, is_active FROM acad.combinations WHERE id = :id"), {"id": comb_id})
+        row = res.mappings().first()
+        if not row:
+            raise NotFoundError(f"Combination {comb_id} not found")
+        return dict(row)
+
+    async def delete_combination(self, comb_id: int) -> None:
+        res = await self.db.execute(text("DELETE FROM acad.combinations WHERE id = :id RETURNING id"), {"id": comb_id})
+        if not res.first():
+            raise NotFoundError(f"Combination {comb_id} not found")
+        await self.db.commit()
+
     # Classes
     async def list_classes(self, year_id: Optional[int] = None) -> List[Dict]:
         where = "WHERE 1=1"
@@ -107,6 +133,32 @@ class AcademicService:
         await self.db.commit()
         return dict(res.mappings().first())
 
+    async def update_class(self, class_id: int, data: Dict) -> Dict:
+        sets = [f"{k} = :{k}" for k, v in data.items() if v is not None]
+        if sets:
+            params = {k: v for k, v in data.items() if v is not None}
+            params["id"] = class_id
+            res = await self.db.execute(
+                text(f"UPDATE acad.classes SET {', '.join(sets)} WHERE id = :id RETURNING id, academic_year_id, level_id, combination_id, stream, display_name, class_teacher_id"),
+                params,
+            )
+            row = res.mappings().first()
+            if not row:
+                raise NotFoundError(f"Class {class_id} not found")
+            await self.db.commit()
+            return dict(row)
+        res = await self.db.execute(text("SELECT id, academic_year_id, level_id, combination_id, stream, display_name, class_teacher_id FROM acad.classes WHERE id = :id"), {"id": class_id})
+        row = res.mappings().first()
+        if not row:
+            raise NotFoundError(f"Class {class_id} not found")
+        return dict(row)
+
+    async def delete_class(self, class_id: int) -> None:
+        res = await self.db.execute(text("DELETE FROM acad.classes WHERE id = :id RETURNING id"), {"id": class_id})
+        if not res.first():
+            raise NotFoundError(f"Class {class_id} not found")
+        await self.db.commit()
+
     # Subjects
     async def list_subjects(self) -> List[Dict]:
         stmt = text("SELECT id, code, name, category, is_active FROM acad.subjects ORDER BY code ASC")
@@ -122,6 +174,32 @@ class AcademicService:
         res = await self.db.execute(stmt, data)
         await self.db.commit()
         return dict(res.mappings().first())
+
+    async def update_subject(self, subject_id: int, data: Dict) -> Dict:
+        sets = [f"{k} = :{k}" for k, v in data.items() if v is not None]
+        if sets:
+            params = {k: v for k, v in data.items() if v is not None}
+            params["id"] = subject_id
+            res = await self.db.execute(
+                text(f"UPDATE acad.subjects SET {', '.join(sets)} WHERE id = :id RETURNING id, code, name, category, is_active"),
+                params,
+            )
+            row = res.mappings().first()
+            if not row:
+                raise NotFoundError(f"Subject {subject_id} not found")
+            await self.db.commit()
+            return dict(row)
+        res = await self.db.execute(text("SELECT id, code, name, category, is_active FROM acad.subjects WHERE id = :id"), {"id": subject_id})
+        row = res.mappings().first()
+        if not row:
+            raise NotFoundError(f"Subject {subject_id} not found")
+        return dict(row)
+
+    async def delete_subject(self, subject_id: int) -> None:
+        res = await self.db.execute(text("DELETE FROM acad.subjects WHERE id = :id RETURNING id"), {"id": subject_id})
+        if not res.first():
+            raise NotFoundError(f"Subject {subject_id} not found")
+        await self.db.commit()
 
     # Subject Aliases
     async def list_aliases(self) -> List[Dict]:
