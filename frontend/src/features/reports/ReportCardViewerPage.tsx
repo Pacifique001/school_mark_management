@@ -99,7 +99,7 @@ export const ReportCardViewerPage: React.FC = () => {
   const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [students, setStudents] = useState<ClassStudentOption[]>([]);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>('');
-  const [selectedTerm, setSelectedTerm] = useState<ReportTermOption>('ALL');
+  const [selectedTerm, setSelectedTerm] = useState<ReportTermOption>('1');
   const [report, setReport] = useState<ProgressiveReportResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export const ReportCardViewerPage: React.FC = () => {
   useEffect(() => {
     const loadClasses = async () => {
       try {
-        const list = await apiRequest<ClassOption[]>('/classes');
+        const list = await apiRequest<ClassOption[]>('/reports/classes');
         setClasses(list);
         if (list.length > 0) {
           setSelectedClassId(list[0].id);
@@ -174,15 +174,15 @@ export const ReportCardViewerPage: React.FC = () => {
   const coreSubjects = report ? report.subjects.filter((s) => s.section === 'core') : [];
   const optionalSubjects = report ? report.subjects.filter((s) => s.section === 'optional') : [];
   const isAllTerms = selectedTerm === 'ALL';
-  const totalCols = isAllTerms ? 22 : 9;
+  const totalCols = isAllTerms ? 22 : 8;
 
   const termLabel =
     selectedTerm === '1'
-      ? '1st Term'
+      ? 'TERM1'
       : selectedTerm === '2'
-      ? '2nd Term'
+      ? 'TERM2'
       : selectedTerm === '3'
-      ? '3rd Term'
+      ? 'TERM3'
       : 'All 3 Terms';
 
   const getTermCell = (s: ProgressiveSubjectRow): TermMarkCell =>
@@ -193,45 +193,46 @@ export const ReportCardViewerPage: React.FC = () => {
       const singleCell = getTermCell(s);
       return (
         <tr key={s.subject_id} className="hover:bg-slate-50/70">
-          <td className="border border-slate-700 px-1.5 py-0.5 font-semibold text-left">
+          <td className="border border-slate-800 px-1.5 py-0.5 font-semibold text-left uppercase">
             {s.name}
           </td>
-          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ts}</td>
-          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ex}</td>
-          <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.max_tot}</td>
-          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_gr}</td>
+          <td className="border border-slate-800 px-1 py-0.5 text-center">{s.max_ts}</td>
+          <td className="border border-slate-800 px-1 py-0.5 text-center">{s.max_ex}</td>
+          <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{s.max_tot}</td>
 
           {isAllTerms ? (
             <>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ts)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ex)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term1.tot)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term1.gr}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{s.max_gr}</td>
 
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ts)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ex)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term2.tot)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term2.gr}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term1.ts)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term1.ex)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{fmt(s.term1.tot)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">{s.term1.gr}</td>
 
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ts)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ex)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term3.tot)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term3.gr}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term2.ts)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term2.ex)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{fmt(s.term2.tot)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">{s.term2.gr}</td>
 
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.annual_tot)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{s.annual_max}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term3.ts)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(s.term3.ex)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{fmt(s.term3.tot)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">{s.term3.gr}</td>
+
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{fmt(s.annual_tot)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{s.annual_max}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">
                 {s.annual_pct !== null ? `${s.annual_pct.toFixed(1)}` : '-'}
               </td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.annual_gr}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{s.second_sitting || ''}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">{s.annual_gr}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{s.second_sitting || ''}</td>
             </>
           ) : (
             <>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(singleCell.ts)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(singleCell.ex)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(singleCell.tot)}</td>
-              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{singleCell.gr}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(singleCell.ts)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(singleCell.ex)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-semibold">{fmt(singleCell.tot)}</td>
+              <td className="border border-slate-800 px-1 py-0.5 text-center font-bold">{singleCell.gr}</td>
             </>
           )}
         </tr>
@@ -320,6 +321,10 @@ export const ReportCardViewerPage: React.FC = () => {
           <Loader2 className="w-5 h-5 animate-spin text-emerald-700" />
           <span className="text-sm font-medium">Calculating live Term & Annual Report from marks...</span>
         </div>
+      ) : classes.length === 0 ? (
+        <div className="bg-white max-w-[210mm] mx-auto p-12 border border-slate-200 rounded-xl text-center text-slate-600 text-sm">
+          No classes assigned for report viewing. Only DOS can view all classes, and Class Teachers can view reports for their assigned class.
+        </div>
       ) : !report ? (
         <div className="bg-white max-w-[210mm] mx-auto p-12 border border-slate-200 rounded-xl text-center text-slate-500 text-sm">
           Select a class and enrolled student to view their live Report Card.
@@ -327,64 +332,88 @@ export const ReportCardViewerPage: React.FC = () => {
       ) : (
         /* Official A4 Report Card Sheet */
         <div className="bg-white max-w-[210mm] mx-auto p-6 border border-slate-300 shadow-xl print:shadow-none print:border-none print:p-0 print:max-w-none print:m-0 text-slate-900 font-serif text-[10px]">
-          {/* Header with Official Rwanda & TTC Save Logos */}
-          <div className="flex items-center justify-between pb-2 mb-2">
+          {/* Header with Official TTC Save & Rwanda Logos */}
+          <div className="flex items-center justify-between pb-2 mb-1">
+            <div className="flex items-center gap-4">
+              <img
+                src="/logos/ttc-save-logo.png"
+                alt="TTC Save Marist Brothers Crest"
+                className="w-16 h-16 object-contain"
+              />
+              <div>
+                <div className="text-sm font-bold tracking-wide uppercase">
+                  TEACHER TRAINING COLLEGE SAVE
+                </div>
+                <div className="text-[10px] font-semibold text-slate-800">TEL: 0793166703</div>
+                <div className="text-[10px] font-semibold text-slate-800">Email:ttcsave48@gmail.com</div>
+              </div>
+            </div>
             <img
               src="/logos/rwanda-coat-of-arms.jpg"
               alt="Republic of Rwanda Coat of Arms"
-              className="w-16 h-16 object-contain"
-            />
-            <div className="text-center">
-              <div className="text-xs font-bold tracking-wide">REPUBLIC OF RWANDA</div>
-              <div className="text-xs font-bold tracking-wide">MINISTRY OF EDUCATION</div>
-              <div className="text-sm font-bold mt-0.5">Teacher Training College Save</div>
-              <div className="text-[9px] text-slate-700 mt-0.5">
-                Tel: 0793166703 &nbsp;|&nbsp; Email: ttcsave48@gmail.com
-              </div>
-            </div>
-            <img
-              src="/logos/ttc-save-logo.png"
-              alt="TTC Save Marist Brothers Crest"
-              className="w-16 h-16 object-contain"
+              className="w-14 h-14 object-contain"
             />
           </div>
 
-          <div className="text-center font-bold text-xs tracking-wider border-y border-slate-800 py-1 mb-2 uppercase">
-            {isAllTerms
-              ? 'STUDENT PROGRESSIVE & ANNUAL REPORT'
-              : `STUDENT TERM REPORT — ${termLabel.toUpperCase()}`}
+          <div className="text-center font-bold text-xs tracking-wider border-y-2 border-slate-900 py-1 mb-2 uppercase">
+            {isAllTerms ? 'STUDENT PROGRESSIVE & ANNUAL REPORT' : 'PROGRESSIVE REPORT'}
           </div>
 
           {/* Student Metadata */}
-          <div className="grid grid-cols-2 gap-4 text-[10px] mb-2">
-            <div className="space-y-0.5">
-              <div className="flex">
-                <span className="w-32">Student Names:</span>
-                <span className="font-bold uppercase">{report.student_name}</span>
+          {isAllTerms ? (
+            <div className="grid grid-cols-2 gap-4 text-[10px] mb-2">
+              <div className="space-y-0.5">
+                <div className="flex">
+                  <span className="w-32">Student Names:</span>
+                  <span className="font-bold uppercase">{report.student_name}</span>
+                </div>
+                <div className="flex">
+                  <span className="w-32">Registration Number:</span>
+                  <span className="font-bold">{report.registration_number}</span>
+                </div>
               </div>
-              <div className="flex">
-                <span className="w-32">Registration Number:</span>
-                <span className="font-bold">{report.registration_number}</span>
+              <div className="space-y-0.5">
+                <div className="flex">
+                  <span className="w-28">Academic Year:</span>
+                  <span className="font-bold">{report.academic_year}</span>
+                </div>
+                <div className="flex">
+                  <span className="w-28">Class:</span>
+                  <span className="font-bold">{report.class_name}</span>
+                </div>
               </div>
             </div>
-            <div className="space-y-0.5">
-              <div className="flex">
-                <span className="w-28">Academic Year:</span>
-                <span className="font-bold">{report.academic_year}</span>
+          ) : (
+            <div className="text-[10px] space-y-0.5 mb-2">
+              <div className="grid grid-cols-3">
+                <span className="font-semibold">STUDENTS:</span>
+                <span className="col-span-2 font-bold uppercase">{report.student_name}</span>
               </div>
-              <div className="flex">
-                <span className="w-28">Class:</span>
-                <span className="font-bold">{report.class_name}</span>
+              <div className="grid grid-cols-3">
+                <span className="font-semibold">REGISTRATION NUMBER:</span>
+                <span className="col-span-2 font-bold">{report.registration_number}</span>
+              </div>
+              <div className="grid grid-cols-3">
+                <span className="font-semibold">CLASS:</span>
+                <span className="col-span-2 font-bold">{report.class_name}</span>
+              </div>
+              <div className="grid grid-cols-3">
+                <span className="font-semibold">ACADEMIC YEAR:</span>
+                <span className="col-span-2 font-bold">{report.academic_year}</span>
               </div>
             </div>
-          </div>
+          )}
 
           {/* Main Marks Table */}
-          <table className="w-full border-collapse border border-slate-800 text-[9px] mb-2">
+          <table className="w-full border-collapse border-2 border-slate-900 text-[9px] mb-2">
             <thead>
               <tr className="bg-slate-50 font-bold text-center">
-                <th rowSpan={2} className="border border-slate-800 px-1.5 py-1 text-left w-[140px]">Subject</th>
-                <th colSpan={4} className="border border-slate-800 py-0.5">Maxima</th>
+                <th rowSpan={2} className="border border-slate-800 px-1.5 py-1 text-left w-[170px] uppercase">
+                  SUBJECTS
+                </th>
+                <th colSpan={isAllTerms ? 4 : 3} className="border border-slate-800 py-0.5 uppercase">
+                  MAXIMA
+                </th>
                 {isAllTerms ? (
                   <>
                     <th colSpan={4} className="border border-slate-800 py-0.5">1st Term</th>
@@ -394,17 +423,18 @@ export const ReportCardViewerPage: React.FC = () => {
                     <th rowSpan={2} className="border border-slate-800 px-1 py-0.5 w-10 leading-tight">2nd Sitting %</th>
                   </>
                 ) : (
-                  <th colSpan={4} className="border border-slate-800 py-0.5">{termLabel}</th>
+                  <th colSpan={4} className="border border-slate-800 py-0.5 uppercase">{termLabel}</th>
                 )}
               </tr>
               <tr className="bg-slate-50 font-bold text-center text-[8px]">
                 <th className="border border-slate-800 px-0.5">M.T</th>
                 <th className="border border-slate-800 px-0.5">EX</th>
                 <th className="border border-slate-800 px-0.5">TOT</th>
-                <th className="border border-slate-800 px-0.5">GR</th>
 
                 {isAllTerms ? (
                   <>
+                    <th className="border border-slate-800 px-0.5">GR</th>
+
                     <th className="border border-slate-800 px-0.5">M.T</th>
                     <th className="border border-slate-800 px-0.5">EX</th>
                     <th className="border border-slate-800 px-0.5">TOT</th>
@@ -430,23 +460,32 @@ export const ReportCardViewerPage: React.FC = () => {
                     <th className="border border-slate-800 px-0.5">M.T</th>
                     <th className="border border-slate-800 px-0.5">EX</th>
                     <th className="border border-slate-800 px-0.5">TOT</th>
-                    <th className="border border-slate-800 px-0.5">GR</th>
+                    <th className="border border-slate-800 px-0.5">GRADE</th>
                   </>
                 )}
               </tr>
             </thead>
             <tbody>
+              {/* Conduct Row (matches Progressive Report photo) */}
+              {!isAllTerms && (
+                <tr className="font-semibold">
+                  <td className="border border-slate-800 px-1.5 py-0.5 text-center uppercase">CONDUCT</td>
+                  <td colSpan={3} className="border border-slate-800 px-1 py-0.5 text-center">40</td>
+                  <td colSpan={4} className="border border-slate-800 px-1 py-0.5 text-center">-</td>
+                </tr>
+              )}
+
               {/* Core Subjects */}
               <tr>
-                <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
-                  Core subjects
+                <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-300/70 uppercase">
+                  CORE SUBJECTS
                 </td>
               </tr>
               {coreSubjects.length > 0 ? (
                 renderRows(coreSubjects)
               ) : (
                 <tr>
-                  <td colSpan={totalCols} className="border border-slate-700 px-2 py-2 text-center text-slate-500">
+                  <td colSpan={totalCols} className="border border-slate-800 px-2 py-2 text-center text-slate-500">
                     No core subject marks recorded yet for this class.
                   </td>
                 </tr>
@@ -456,8 +495,8 @@ export const ReportCardViewerPage: React.FC = () => {
               {optionalSubjects.length > 0 && (
                 <>
                   <tr>
-                    <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
-                      Optional
+                    <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-300/70 uppercase">
+                      OPTIONAL
                     </td>
                   </tr>
                   {renderRows(optionalSubjects)}
@@ -466,14 +505,15 @@ export const ReportCardViewerPage: React.FC = () => {
 
               {/* Summary Rows */}
               <tr className="font-bold bg-slate-50">
-                <td className="border border-slate-800 px-1.5 py-0.5">Total</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 uppercase">TOTAL:</td>
                 <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_ts}</td>
                 <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_ex}</td>
                 <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_tot}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_gr}</td>
 
                 {isAllTerms ? (
                   <>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_gr}</td>
+
                     <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ts)}</td>
                     <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ex)}</td>
                     <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_tot)}</td>
@@ -514,10 +554,10 @@ export const ReportCardViewerPage: React.FC = () => {
               </tr>
 
               <tr className="font-bold">
-                <td className="border border-slate-800 px-1.5 py-0.5">Percentage</td>
-                <td colSpan={4} className="border border-slate-800"></td>
+                <td className="border border-slate-800 px-1.5 py-0.5 uppercase">PERCENTAGE</td>
                 {isAllTerms ? (
                   <>
+                    <td colSpan={4} className="border border-slate-800"></td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pct}</td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pct}</td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pct}</td>
@@ -525,17 +565,22 @@ export const ReportCardViewerPage: React.FC = () => {
                     <td className="border border-slate-800"></td>
                   </>
                 ) : (
-                  <td colSpan={4} className="border border-slate-800 text-center">
-                    {selectedTerm === '1' ? report.totals.t1_pct : selectedTerm === '2' ? report.totals.t2_pct : report.totals.t3_pct}
-                  </td>
+                  <>
+                    <td className="border border-slate-800"></td>
+                    <td className="border border-slate-800"></td>
+                    <td className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800 text-center">
+                      {selectedTerm === '1' ? report.totals.t1_pct : selectedTerm === '2' ? report.totals.t2_pct : report.totals.t3_pct}
+                    </td>
+                  </>
                 )}
               </tr>
 
               <tr className="font-bold">
-                <td className="border border-slate-800 px-1.5 py-0.5">Position</td>
-                <td colSpan={4} className="border border-slate-800"></td>
+                <td className="border border-slate-800 px-1.5 py-0.5 uppercase">POSITION</td>
                 {isAllTerms ? (
                   <>
+                    <td colSpan={4} className="border border-slate-800"></td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pos}</td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pos}</td>
                     <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pos}</td>
@@ -543,49 +588,27 @@ export const ReportCardViewerPage: React.FC = () => {
                     <td className="border border-slate-800"></td>
                   </>
                 ) : (
-                  <td colSpan={4} className="border border-slate-800 text-center">
-                    {selectedTerm === '1' ? report.totals.t1_pos : selectedTerm === '2' ? report.totals.t2_pos : report.totals.t3_pos}
-                  </td>
-                )}
-              </tr>
-
-              <tr>
-                <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Class Teacher&apos;s Remarks and Signature</td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                {isAllTerms ? (
                   <>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={5} className="border border-slate-800"></td>
+                    <td className="border border-slate-800"></td>
+                    <td className="border border-slate-800"></td>
+                    <td className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800 text-center">
+                      {selectedTerm === '1' ? report.totals.t1_pos : selectedTerm === '2' ? report.totals.t2_pos : report.totals.t3_pos}
+                    </td>
                   </>
-                ) : (
-                  <td colSpan={4} className="border border-slate-800"></td>
-                )}
-              </tr>
-
-              <tr>
-                <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Parent&apos;s Signature</td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                {isAllTerms ? (
-                  <>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={4} className="border border-slate-800"></td>
-                    <td colSpan={5} className="border border-slate-800"></td>
-                  </>
-                ) : (
-                  <td colSpan={4} className="border border-slate-800"></td>
                 )}
               </tr>
             </tbody>
           </table>
 
-          {/* Grading Scale (Official 7-band TTC Scale) */}
-          <table className="w-full border-collapse border border-slate-800 text-[9px] mb-3">
+          {/* Grading Scale (Official 7-band TTC Scale with Descriptor & Value) */}
+          <table className="w-full border-collapse border-2 border-slate-900 text-[9px] mb-2">
             <tbody>
               <tr>
-                <td rowSpan={2} className="border border-slate-800 px-2 py-1 font-bold w-24">Grading Scale</td>
+                <td rowSpan={4} className="border border-slate-800 px-2 py-1 font-bold text-center w-28 uppercase">
+                  GRADING SCALE
+                </td>
+                <td className="border border-slate-800 px-1.5 py-0.5 font-semibold">Percentage</td>
                 <td className="border border-slate-800 px-1.5 py-0.5 text-center">80-100</td>
                 <td className="border border-slate-800 px-1.5 py-0.5 text-center">75-79</td>
                 <td className="border border-slate-800 px-1.5 py-0.5 text-center">70-74</td>
@@ -594,20 +617,62 @@ export const ReportCardViewerPage: React.FC = () => {
                 <td className="border border-slate-800 px-1.5 py-0.5 text-center">50-59</td>
                 <td className="border border-slate-800 px-1.5 py-0.5 text-center">0-49</td>
               </tr>
-              <tr className="font-bold text-center">
-                <td className="border border-slate-800 px-1.5 py-0.5">A</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">B</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">C</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">D</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">E</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">S</td>
-                <td className="border border-slate-800 px-1.5 py-0.5">F</td>
+              <tr className="font-bold">
+                <td className="border border-slate-800 px-1.5 py-0.5 font-semibold">Grade</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">A</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">B</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">C</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">D</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">E</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">S</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">F</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-800 px-1.5 py-0.5 font-semibold">Descriptor</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Excellent</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Very good</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Good</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Satisfactory</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Adequate</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Minimum pass</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">Fail</td>
+              </tr>
+              <tr>
+                <td className="border border-slate-800 px-1.5 py-0.5 font-semibold">Value</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">6</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">5</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">4</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">3</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">2</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">1</td>
+                <td className="border border-slate-800 px-1.5 py-0.5 text-center">0</td>
               </tr>
             </tbody>
           </table>
 
-          {/* Decisions & Headmaster Block */}
-          <div className="border border-slate-800 p-3 grid grid-cols-3 gap-4 text-[9px] mb-2">
+          {/* Bottom Remarks & Signatures Box (matches Progressive Report photo) */}
+          {!isAllTerms ? (
+            <table className="w-full border-collapse border-2 border-slate-900 text-[10px] mb-2">
+              <tbody>
+                <tr>
+                  <td className="border border-slate-800 px-2 py-2 font-semibold">
+                    Class teacher&apos;s remarks and signature
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-800 px-2 py-2 font-semibold">
+                    Parents Signature
+                  </td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-800 px-2 py-5 font-semibold">
+                    Principal stamp and Signature
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          ) : (
+            <div className="border border-slate-800 p-3 grid grid-cols-3 gap-4 text-[9px] mb-2">
             <div>
               <div className="font-bold uppercase mb-1">FIRST DECISION</div>
               {['Promoted', '2nd sitting', 'Repeated', 'Discontinued', 'Promoted elsewhere', 'Repeated elsewhere'].map((opt) => (
@@ -636,6 +701,7 @@ export const ReportCardViewerPage: React.FC = () => {
               </div>
             </div>
           </div>
+          )}
 
           <div className="text-[8px] text-slate-500">
             TTC SAVE — School Code: 221311 • Official Academic Management System

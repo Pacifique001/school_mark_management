@@ -117,3 +117,8 @@ class ClassStudentOption(BaseModel):
     student_id: str
     full_name: str
     admission_no: Optional[str] = None
+
+
+class ReportClassOption(BaseModel):
+    id: int
+    display_name: str

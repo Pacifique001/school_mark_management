@@ -10,6 +10,7 @@ from .schemas import (
     ProgressiveReportResponse,
     ProgressiveSubjectRow,
     ProgressiveTotals,
+    ReportClassOption,
     StudentReportCardResponse,
     SubjectReportRow,
     TermMarkCell,
@@ -43,6 +44,50 @@ def compute_ttc_grade(pct: Optional[float]) -> Tuple[str, int]:
 class ReportService:
     def __init__(self, db: AsyncSession):
         self.db = db
+
+    @staticmethod
+    def _is_dos_or_admin(roles: List[str]) -> bool:
+        return any(r in ("DEAN_STUDIES", "ADMIN", "PRINCIPAL") for r in roles)
+
+    async def list_report_classes(self, current_user) -> List[ReportClassOption]:
+        if self._is_dos_or_admin(current_user.roles):
+            rows = (
+                await self.db.execute(
+                    text("SELECT id, display_name FROM acad.classes ORDER BY display_name ASC")
+                )
+            ).mappings().all()
+        elif current_user.teacher_id is not None:
+            rows = (
+                await self.db.execute(
+                    text("""
+                        SELECT id, display_name
+                        FROM acad.classes
+                        WHERE class_teacher_id = :tid
+                        ORDER BY display_name ASC
+                    """),
+                    {"tid": current_user.teacher_id},
+                )
+            ).mappings().all()
+        else:
+            rows = []
+        return [ReportClassOption(id=r["id"], display_name=r["display_name"]) for r in rows]
+
+    async def assert_can_view_class_report(self, class_id: int, current_user) -> None:
+        if self._is_dos_or_admin(current_user.roles):
+            return
+        if current_user.teacher_id is not None:
+            ct_id = (
+                await self.db.execute(
+                    text("SELECT class_teacher_id FROM acad.classes WHERE id = :cid"),
+                    {"cid": class_id},
+                )
+            ).scalar()
+            if ct_id == current_user.teacher_id:
+                return
+        raise HTTPException(
+            status_code=403,
+            detail="Only DOS or the assigned Class Teacher can view reports for this class.",
+        )
 
     async def list_class_students(self, class_id: int) -> List[ClassStudentOption]:
         rows = (

@@ -72,7 +72,11 @@ export const Sidebar: React.FC = () => {
       to: '/reports',
       label: 'Report Cards',
       icon: FileText,
-      visible: hasPermission('reports.generate') || hasPermission('reports.view_own'),
+      visible:
+        hasPermission('reports.generate') ||
+        hasPermission('reports.view_own') ||
+        user?.roles.includes('TEACHER') ||
+        user?.roles.includes('DEAN_STUDIES'),
     },
     {
       to: '/settings',
