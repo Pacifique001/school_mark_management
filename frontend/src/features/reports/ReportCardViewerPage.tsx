@@ -92,11 +92,14 @@ const fmt = (v: number | null | undefined): string => {
   return Number.isInteger(v) ? String(v) : v.toFixed(1);
 };
 
+type ReportTermOption = 'ALL' | '1' | '2' | '3';
+
 export const ReportCardViewerPage: React.FC = () => {
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [students, setStudents] = useState<ClassStudentOption[]>([]);
   const [selectedEnrollmentId, setSelectedEnrollmentId] = useState<string>('');
+  const [selectedTerm, setSelectedTerm] = useState<ReportTermOption>('ALL');
   const [report, setReport] = useState<ProgressiveReportResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -170,42 +173,70 @@ export const ReportCardViewerPage: React.FC = () => {
 
   const coreSubjects = report ? report.subjects.filter((s) => s.section === 'core') : [];
   const optionalSubjects = report ? report.subjects.filter((s) => s.section === 'optional') : [];
+  const isAllTerms = selectedTerm === 'ALL';
+  const totalCols = isAllTerms ? 22 : 9;
+
+  const termLabel =
+    selectedTerm === '1'
+      ? '1st Term'
+      : selectedTerm === '2'
+      ? '2nd Term'
+      : selectedTerm === '3'
+      ? '3rd Term'
+      : 'All 3 Terms';
+
+  const getTermCell = (s: ProgressiveSubjectRow): TermMarkCell =>
+    selectedTerm === '1' ? s.term1 : selectedTerm === '2' ? s.term2 : s.term3;
 
   const renderRows = (rows: ProgressiveSubjectRow[]) =>
-    rows.map((s) => (
-      <tr key={s.subject_id} className="hover:bg-slate-50/70">
-        <td className="border border-slate-700 px-1.5 py-0.5 font-semibold text-left">
-          {s.name}
-        </td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ts}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ex}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.max_tot}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_gr}</td>
+    rows.map((s) => {
+      const singleCell = getTermCell(s);
+      return (
+        <tr key={s.subject_id} className="hover:bg-slate-50/70">
+          <td className="border border-slate-700 px-1.5 py-0.5 font-semibold text-left">
+            {s.name}
+          </td>
+          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ts}</td>
+          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_ex}</td>
+          <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{s.max_tot}</td>
+          <td className="border border-slate-700 px-1 py-0.5 text-center">{s.max_gr}</td>
 
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ts)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ex)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term1.tot)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term1.gr}</td>
+          {isAllTerms ? (
+            <>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ts)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term1.ex)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term1.tot)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term1.gr}</td>
 
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ts)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ex)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term2.tot)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term2.gr}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ts)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term2.ex)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term2.tot)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term2.gr}</td>
 
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ts)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ex)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term3.tot)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term3.gr}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ts)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(s.term3.ex)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.term3.tot)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.term3.gr}</td>
 
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.annual_tot)}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.annual_max}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">
-          {s.annual_pct !== null ? `${s.annual_pct.toFixed(1)}` : '-'}
-        </td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.annual_gr}</td>
-        <td className="border border-slate-700 px-1 py-0.5 text-center">{s.second_sitting || ''}</td>
-      </tr>
-    ));
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(s.annual_tot)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{s.annual_max}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">
+                {s.annual_pct !== null ? `${s.annual_pct.toFixed(1)}` : '-'}
+              </td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{s.annual_gr}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{s.second_sitting || ''}</td>
+            </>
+          ) : (
+            <>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(singleCell.ts)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center">{fmt(singleCell.ex)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-semibold">{fmt(singleCell.tot)}</td>
+              <td className="border border-slate-700 px-1 py-0.5 text-center font-bold">{singleCell.gr}</td>
+            </>
+          )}
+        </tr>
+      );
+    });
 
   return (
     <div>
@@ -224,8 +255,8 @@ export const ReportCardViewerPage: React.FC = () => {
           </button>
         </PageHeader>
 
-        {/* Class & Student Selectors */}
-        <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200 mb-6 grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Class, Student & Report Term Selectors */}
+        <div className="bg-white p-4 rounded-xl shadow-xs border border-slate-200 mb-6 grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Class</label>
             <select
@@ -259,6 +290,19 @@ export const ReportCardViewerPage: React.FC = () => {
                   </option>
                 ))
               )}
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Report Term</label>
+            <select
+              value={selectedTerm}
+              onChange={(e) => setSelectedTerm(e.target.value as ReportTermOption)}
+              className="w-full text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
+            >
+              <option value="ALL">All 3 Terms (Progressive &amp; Annual)</option>
+              <option value="1">1st Term Report</option>
+              <option value="2">2nd Term Report</option>
+              <option value="3">3rd Term Report</option>
             </select>
           </div>
         </div>
@@ -306,7 +350,9 @@ export const ReportCardViewerPage: React.FC = () => {
           </div>
 
           <div className="text-center font-bold text-xs tracking-wider border-y border-slate-800 py-1 mb-2 uppercase">
-            STUDENT PROGRESSIVE &amp; ANNUAL REPORT
+            {isAllTerms
+              ? 'STUDENT PROGRESSIVE & ANNUAL REPORT'
+              : `STUDENT TERM REPORT — ${termLabel.toUpperCase()}`}
           </div>
 
           {/* Student Metadata */}
@@ -333,17 +379,23 @@ export const ReportCardViewerPage: React.FC = () => {
             </div>
           </div>
 
-          {/* Main Multi-Term Marks Table */}
+          {/* Main Marks Table */}
           <table className="w-full border-collapse border border-slate-800 text-[9px] mb-2">
             <thead>
               <tr className="bg-slate-50 font-bold text-center">
                 <th rowSpan={2} className="border border-slate-800 px-1.5 py-1 text-left w-[140px]">Subject</th>
                 <th colSpan={4} className="border border-slate-800 py-0.5">Maxima</th>
-                <th colSpan={4} className="border border-slate-800 py-0.5">1st Term</th>
-                <th colSpan={4} className="border border-slate-800 py-0.5">2nd Term</th>
-                <th colSpan={4} className="border border-slate-800 py-0.5">3rd Term</th>
-                <th colSpan={4} className="border border-slate-800 py-0.5">Annual Total</th>
-                <th rowSpan={2} className="border border-slate-800 px-1 py-0.5 w-10 leading-tight">2nd Sitting %</th>
+                {isAllTerms ? (
+                  <>
+                    <th colSpan={4} className="border border-slate-800 py-0.5">1st Term</th>
+                    <th colSpan={4} className="border border-slate-800 py-0.5">2nd Term</th>
+                    <th colSpan={4} className="border border-slate-800 py-0.5">3rd Term</th>
+                    <th colSpan={4} className="border border-slate-800 py-0.5">Annual Total</th>
+                    <th rowSpan={2} className="border border-slate-800 px-1 py-0.5 w-10 leading-tight">2nd Sitting %</th>
+                  </>
+                ) : (
+                  <th colSpan={4} className="border border-slate-800 py-0.5">{termLabel}</th>
+                )}
               </tr>
               <tr className="bg-slate-50 font-bold text-center text-[8px]">
                 <th className="border border-slate-800 px-0.5">M.T</th>
@@ -351,31 +403,42 @@ export const ReportCardViewerPage: React.FC = () => {
                 <th className="border border-slate-800 px-0.5">TOT</th>
                 <th className="border border-slate-800 px-0.5">GR</th>
 
-                <th className="border border-slate-800 px-0.5">M.T</th>
-                <th className="border border-slate-800 px-0.5">EX</th>
-                <th className="border border-slate-800 px-0.5">TOT</th>
-                <th className="border border-slate-800 px-0.5">GR</th>
+                {isAllTerms ? (
+                  <>
+                    <th className="border border-slate-800 px-0.5">M.T</th>
+                    <th className="border border-slate-800 px-0.5">EX</th>
+                    <th className="border border-slate-800 px-0.5">TOT</th>
+                    <th className="border border-slate-800 px-0.5">GR</th>
 
-                <th className="border border-slate-800 px-0.5">M.T</th>
-                <th className="border border-slate-800 px-0.5">EX</th>
-                <th className="border border-slate-800 px-0.5">TOT</th>
-                <th className="border border-slate-800 px-0.5">GR</th>
+                    <th className="border border-slate-800 px-0.5">M.T</th>
+                    <th className="border border-slate-800 px-0.5">EX</th>
+                    <th className="border border-slate-800 px-0.5">TOT</th>
+                    <th className="border border-slate-800 px-0.5">GR</th>
 
-                <th className="border border-slate-800 px-0.5">M.T</th>
-                <th className="border border-slate-800 px-0.5">EX</th>
-                <th className="border border-slate-800 px-0.5">TOT</th>
-                <th className="border border-slate-800 px-0.5">GR</th>
+                    <th className="border border-slate-800 px-0.5">M.T</th>
+                    <th className="border border-slate-800 px-0.5">EX</th>
+                    <th className="border border-slate-800 px-0.5">TOT</th>
+                    <th className="border border-slate-800 px-0.5">GR</th>
 
-                <th className="border border-slate-800 px-0.5">TOT</th>
-                <th className="border border-slate-800 px-0.5">MAX</th>
-                <th className="border border-slate-800 px-0.5">%</th>
-                <th className="border border-slate-800 px-0.5">GR</th>
+                    <th className="border border-slate-800 px-0.5">TOT</th>
+                    <th className="border border-slate-800 px-0.5">MAX</th>
+                    <th className="border border-slate-800 px-0.5">%</th>
+                    <th className="border border-slate-800 px-0.5">GR</th>
+                  </>
+                ) : (
+                  <>
+                    <th className="border border-slate-800 px-0.5">M.T</th>
+                    <th className="border border-slate-800 px-0.5">EX</th>
+                    <th className="border border-slate-800 px-0.5">TOT</th>
+                    <th className="border border-slate-800 px-0.5">GR</th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {/* Core Subjects */}
               <tr>
-                <td colSpan={22} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
+                <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
                   Core subjects
                 </td>
               </tr>
@@ -383,7 +446,7 @@ export const ReportCardViewerPage: React.FC = () => {
                 renderRows(coreSubjects)
               ) : (
                 <tr>
-                  <td colSpan={22} className="border border-slate-700 px-2 py-2 text-center text-slate-500">
+                  <td colSpan={totalCols} className="border border-slate-700 px-2 py-2 text-center text-slate-500">
                     No core subject marks recorded yet for this class.
                   </td>
                 </tr>
@@ -393,7 +456,7 @@ export const ReportCardViewerPage: React.FC = () => {
               {optionalSubjects.length > 0 && (
                 <>
                   <tr>
-                    <td colSpan={22} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
+                    <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-100">
                       Optional
                     </td>
                   </tr>
@@ -409,64 +472,111 @@ export const ReportCardViewerPage: React.FC = () => {
                 <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_tot}</td>
                 <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.max_gr}</td>
 
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ts)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ex)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_tot)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1_gr ?? '-'}</td>
+                {isAllTerms ? (
+                  <>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ts)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_ex)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t1_tot)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t1_gr ?? '-'}</td>
 
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_ts)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_ex)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_tot)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2_gr ?? '-'}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_ts)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_ex)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t2_tot)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t2_gr ?? '-'}</td>
 
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_ts)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_ex)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_tot)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3_gr ?? '-'}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_ts)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_ex)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.t3_tot)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.t3_gr ?? '-'}</td>
 
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.ann_tot)}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_max}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_pct}</td>
-                <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_gr ?? '-'}</td>
-                <td className="border border-slate-800 px-1 py-0.5"></td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{fmt(report.totals.ann_tot)}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_max}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_pct}</td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">{report.totals.ann_gr ?? '-'}</td>
+                    <td className="border border-slate-800 px-1 py-0.5"></td>
+                  </>
+                ) : (
+                  <>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">
+                      {fmt(selectedTerm === '1' ? report.totals.t1_ts : selectedTerm === '2' ? report.totals.t2_ts : report.totals.t3_ts)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">
+                      {fmt(selectedTerm === '1' ? report.totals.t1_ex : selectedTerm === '2' ? report.totals.t2_ex : report.totals.t3_ex)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">
+                      {fmt(selectedTerm === '1' ? report.totals.t1_tot : selectedTerm === '2' ? report.totals.t2_tot : report.totals.t3_tot)}
+                    </td>
+                    <td className="border border-slate-800 px-1 py-0.5 text-center">
+                      {(selectedTerm === '1' ? report.totals.t1_gr : selectedTerm === '2' ? report.totals.t2_gr : report.totals.t3_gr) ?? '-'}
+                    </td>
+                  </>
+                )}
               </tr>
 
               <tr className="font-bold">
                 <td className="border border-slate-800 px-1.5 py-0.5">Percentage</td>
                 <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pct}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pct}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pct}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.ann_pct}</td>
-                <td className="border border-slate-800"></td>
+                {isAllTerms ? (
+                  <>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pct}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pct}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pct}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.ann_pct}</td>
+                    <td className="border border-slate-800"></td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="border border-slate-800 text-center">
+                    {selectedTerm === '1' ? report.totals.t1_pct : selectedTerm === '2' ? report.totals.t2_pct : report.totals.t3_pct}
+                  </td>
+                )}
               </tr>
 
               <tr className="font-bold">
                 <td className="border border-slate-800 px-1.5 py-0.5">Position</td>
                 <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pos}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pos}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pos}</td>
-                <td colSpan={4} className="border border-slate-800 text-center">{report.totals.ann_pos}</td>
-                <td className="border border-slate-800"></td>
+                {isAllTerms ? (
+                  <>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t1_pos}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t2_pos}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.t3_pos}</td>
+                    <td colSpan={4} className="border border-slate-800 text-center">{report.totals.ann_pos}</td>
+                    <td className="border border-slate-800"></td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="border border-slate-800 text-center">
+                    {selectedTerm === '1' ? report.totals.t1_pos : selectedTerm === '2' ? report.totals.t2_pos : report.totals.t3_pos}
+                  </td>
+                )}
               </tr>
 
               <tr>
                 <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Class Teacher&apos;s Remarks and Signature</td>
                 <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={5} className="border border-slate-800"></td>
+                {isAllTerms ? (
+                  <>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={5} className="border border-slate-800"></td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="border border-slate-800"></td>
+                )}
               </tr>
 
               <tr>
                 <td className="border border-slate-800 px-1.5 py-1.5 font-semibold">Parent&apos;s Signature</td>
                 <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={4} className="border border-slate-800"></td>
-                <td colSpan={5} className="border border-slate-800"></td>
+                {isAllTerms ? (
+                  <>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={4} className="border border-slate-800"></td>
+                    <td colSpan={5} className="border border-slate-800"></td>
+                  </>
+                ) : (
+                  <td colSpan={4} className="border border-slate-800"></td>
+                )}
               </tr>
             </tbody>
           </table>
