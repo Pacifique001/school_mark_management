@@ -19,6 +19,7 @@ import {
   Trash2,
   ListChecks,
   Sliders,
+  Award,
 } from 'lucide-react';
 
 interface ClassOption {
@@ -547,31 +548,66 @@ export const MarksEntryPage: React.FC = () => {
       {/* Mode Switcher: Period Report Marks vs Class Quizzes & Tests */}
       <div className="bg-white rounded-xl shadow-xs border border-slate-200 p-4 mb-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setEntryMode('REPORT')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
-                entryMode === 'REPORT'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Period Report Marks (DOS)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setEntryMode('QUIZ')}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
-                entryMode === 'QUIZ'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <ListChecks className="w-4 h-4" />
-              <span>Class Quizzes & Tests ({quizPool.length})</span>
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {(() => {
+              const examPeriod = periods.find(
+                (p) => p.kind === 'END_TERM_EXAM' || p.label.toLowerCase().includes('exam')
+              );
+              const firstPeriodic = periods.find((p) => p.kind === 'PERIODIC') || periods[0];
+              const isExamSelected =
+                entryMode === 'REPORT' && examPeriod !== undefined && selectedPeriodId === examPeriod.id;
+
+              return (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryMode('REPORT');
+                      if (isExamSelected && firstPeriodic) {
+                        setSelectedPeriodId(firstPeriodic.id);
+                      }
+                    }}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                      entryMode === 'REPORT' && !isExamSelected
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Period Report Marks (DOS)</span>
+                  </button>
+                  {examPeriod && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEntryMode('REPORT');
+                        setSelectedPeriodId(examPeriod.id);
+                      }}
+                      className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                        isExamSelected
+                          ? 'bg-amber-600 text-white shadow-xs'
+                          : 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
+                      }`}
+                    >
+                      <Award className="w-4 h-4" />
+                      <span>Record Final End-Term Exam</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setEntryMode('QUIZ')}
+                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-bold transition-colors ${
+                      entryMode === 'QUIZ'
+                        ? 'bg-emerald-700 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    <ListChecks className="w-4 h-4" />
+                    <span>Class Quizzes & Tests ({quizPool.length})</span>
+                  </button>
+                </>
+              );
+            })()}
           </div>
 
           <div className="flex items-center gap-2">

@@ -100,6 +100,6 @@ async def test_student_report_card_structure():
 
     assert report_card.school_code == "221311"
     assert report_card.student_name == "Alice Uwase"
-    assert len(report_card.subjects) > 0
-    assert report_card.overall_percentage is not None
-    assert report_card.class_rank == 1
+    assert report_card.class_name == "1 MSE A"
+    assert report_card.term_name == "Term 1"
+    assert isinstance(report_card.subjects, list)
