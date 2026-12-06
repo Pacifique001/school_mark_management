@@ -16,7 +16,9 @@ class LoginResponse(BaseModel):
     user_id: uuid.UUID
     username: str
     email: Optional[str] = None
+    phone: Optional[str] = None
     full_name: str
+    avatar_url: Optional[str] = None
     roles: List[str]
     permissions: List[str]
     must_change_password: bool = False
@@ -31,11 +33,29 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8)
 
 
+class ForgotPasswordRequest(BaseModel):
+    username_or_email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str = Field(min_length=8)
+
+
+class ProfileUpdateRequest(BaseModel):
+    full_name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    phone: Optional[str] = None
+    avatar_url: Optional[str] = None
+
+
 class UserProfileResponse(BaseModel):
     id: uuid.UUID
     username: str
     email: Optional[str] = None
+    phone: Optional[str] = None
     full_name: str
+    avatar_url: Optional[str] = None
     roles: List[str]
     permissions: List[str]
     is_active: bool

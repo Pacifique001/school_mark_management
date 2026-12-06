@@ -6,8 +6,9 @@ interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<User>;
   logout: () => void;
+  updateUser: (partial: Partial<User>) => void;
   hasPermission: (permission: string) => boolean;
   hasRole: (role: RoleCode) => boolean;
 }
@@ -36,7 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, []);
 
-  const login = async (username: string, password: string) => {
+  const login = async (username: string, password: string): Promise<User> => {
     const data = await apiRequest<AuthResponse>('/auth/login', {
       method: 'POST',
       body: JSON.stringify({ username_or_email: username, password }),
@@ -46,7 +47,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       id: data.user_id || '',
       username: data.username || username,
       email: data.email ?? null,
+      phone: data.phone ?? null,
       full_name: data.full_name || username,
+      avatar_url: data.avatar_url ?? null,
+      must_change_password: Boolean(data.must_change_password),
       is_active: true,
       roles: data.roles || [],
       permissions: data.permissions || [],
@@ -54,11 +58,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setAuthSession(data.access_token, data.refresh_token || '', resolvedUser);
     setUser(resolvedUser);
+    return resolvedUser;
   };
 
   const logout = () => {
     clearAuthSession();
     setUser(null);
+  };
+
+  const updateUser = (partial: Partial<User>) => {
+    setUser((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, ...partial };
+      localStorage.setItem('ttc_user', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   const hasPermission = (permission: string): boolean => {
@@ -80,6 +94,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         login,
         logout,
+        updateUser,
         hasPermission,
         hasRole,
       }}

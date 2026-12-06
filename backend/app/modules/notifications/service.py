@@ -4,6 +4,7 @@ import json
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
 from app.core.errors import NotFoundError
+from app.core.email import send_email
 
 class NotificationService:
     def __init__(self, db: AsyncSession):
@@ -27,6 +28,22 @@ class NotificationService:
         )
         row = res.mappings().one()
         await self.db.commit()
+
+        # Dispatch email notification if user has an email address
+        u_res = await self.db.execute(
+            text("SELECT email, full_name FROM iam.users WHERE id = :uid"),
+            {"uid": user_id},
+        )
+        u_row = u_res.mappings().first() if u_res else None
+        if u_row and u_row.get("email"):
+            subject = f"TTC SAVE Notification: {kind.replace('_', ' ').title()}"
+            msg_text = payload.get("message") or json.dumps(payload)
+            await send_email(
+                u_row["email"],
+                subject,
+                f"Hello {u_row.get('full_name') or 'User'},\n\n{msg_text}\n\n— TTC SAVE Academic System",
+            )
+
         return dict(row)
 
     async def get_user_notifications(self, user_id: str, unread_only: bool = False) -> List[Dict]:

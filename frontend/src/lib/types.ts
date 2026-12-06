@@ -12,7 +12,10 @@ export interface User {
   id: string;
   username: string;
   email: string | null;
+  phone?: string | null;
   full_name: string;
+  avatar_url?: string | null;
+  must_change_password?: boolean;
   is_active: boolean;
   roles: RoleCode[];
   permissions: string[];
@@ -25,7 +28,9 @@ export interface AuthResponse {
   user_id?: string;
   username?: string;
   email?: string | null;
+  phone?: string | null;
   full_name?: string;
+  avatar_url?: string | null;
   roles?: RoleCode[];
   permissions?: string[];
   must_change_password?: boolean;

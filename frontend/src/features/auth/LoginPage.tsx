@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from './AuthContext';
 import { GraduationCap, Lock, User, AlertCircle, Eye, EyeOff } from 'lucide-react';
 
@@ -18,8 +18,12 @@ export const LoginPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      await login(username, password);
-      navigate('/dashboard');
+      const loggedInUser = await login(username, password);
+      if (loggedInUser.must_change_password) {
+        navigate('/force-change-password', { replace: true });
+      } else {
+        navigate('/dashboard');
+      }
     } catch (err: any) {
       setError(err.message || 'Authentication failed. Please check credentials.');
     } finally {
@@ -66,6 +70,14 @@ export const LoginPage: React.FC = () => {
                   placeholder="Enter your username or email"
                 />
               </div>
+              <div className="flex justify-end mt-1.5">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+                >
+                  Forgot password?
+                </Link>
+              </div>
             </div>
 
             <div>
@@ -92,6 +104,14 @@ export const LoginPage: React.FC = () => {
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
+              </div>
+              <div className="flex justify-end mt-1.5">
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
+                >
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

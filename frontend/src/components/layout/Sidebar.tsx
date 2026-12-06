@@ -79,6 +79,12 @@ export const Sidebar: React.FC = () => {
         user?.roles.includes('DEAN_STUDIES'),
     },
     {
+      to: '/profile',
+      label: 'My Profile',
+      icon: Users,
+      visible: true,
+    },
+    {
       to: '/settings',
       label: 'System Settings',
       icon: Settings,

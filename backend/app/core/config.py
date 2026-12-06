@@ -33,6 +33,15 @@ class Settings(BaseSettings):
 
     # CORS (comma-separated URLs, e.g. https://ttc-save.vercel.app)
     CORS_ORIGINS: str = ""
+    FRONTEND_URL: str = "https://school-mark-management-phi.vercel.app"
+
+    # Email / SMTP Notifications
+    SMTP_HOST: Optional[str] = None
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = None
+    SMTP_PASSWORD: Optional[str] = None
+    SMTP_FROM_EMAIL: str = "ttcsave48@gmail.com"
+    SMTP_USE_TLS: bool = True
 
     # Neon Services (provisioned via `neon deploy`)
     DATABASE_URL_UNPOOLED: Optional[str] = None

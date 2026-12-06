@@ -2,6 +2,10 @@ import React from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { LoginPage } from '@/features/auth/LoginPage';
+import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
+import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
+import { ForceChangePasswordPage } from '@/features/auth/ForceChangePasswordPage';
+import { ProfilePage } from '@/features/profile/ProfilePage';
 import { DashboardPage } from '@/features/dashboard/DashboardPage';
 import { AcademicSetupPage } from '@/features/academic/AcademicSetupPage';
 import { TemplateListPage } from '@/features/templates/TemplateListPage';
@@ -14,13 +18,16 @@ import { TermResultsPage } from '@/features/results/TermResultsPage';
 import { ReportCardViewerPage } from '@/features/reports/ReportCardViewerPage';
 import { useAuth } from '@/features/auth/AuthContext';
 
-const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
-  const { isAuthenticated, isLoading } = useAuth();
+const ProtectedRoute = ({ children, allowMustChange = false }: { children: React.ReactNode; allowMustChange?: boolean }) => {
+  const { user, isAuthenticated, isLoading } = useAuth();
   if (isLoading) {
     return <div className="p-8 text-center text-slate-500">Loading session...</div>;
   }
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+  if (user?.must_change_password && !allowMustChange) {
+    return <Navigate to="/force-change-password" replace />;
   }
   return <>{children}</>;
 };
@@ -29,6 +36,22 @@ export const router = createBrowserRouter([
   {
     path: '/login',
     element: <LoginPage />,
+  },
+  {
+    path: '/forgot-password',
+    element: <ForgotPasswordPage />,
+  },
+  {
+    path: '/reset-password',
+    element: <ResetPasswordPage />,
+  },
+  {
+    path: '/force-change-password',
+    element: (
+      <ProtectedRoute allowMustChange>
+        <ForceChangePasswordPage />
+      </ProtectedRoute>
+    ),
   },
   {
     path: '/',
@@ -45,6 +68,10 @@ export const router = createBrowserRouter([
       {
         path: 'dashboard',
         element: <DashboardPage />,
+      },
+      {
+        path: 'profile',
+        element: <ProfilePage />,
       },
       {
         path: 'academic',

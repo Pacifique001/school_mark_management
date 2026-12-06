@@ -1,4 +1,5 @@
 import React from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import { LogOut, User as UserIcon, Shield } from 'lucide-react';
 
@@ -16,7 +17,7 @@ export const Header: React.FC = () => {
       <div className="flex items-center gap-4">
         {user && (
           <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 text-right">
+            <Link to="/profile" className="flex items-center gap-2 text-right hover:opacity-80 transition-opacity" title="My Profile">
               <div>
                 <div className="text-sm font-semibold text-slate-800">{user.full_name}</div>
                 <div className="flex items-center gap-1 justify-end">
@@ -26,10 +27,14 @@ export const Header: React.FC = () => {
                   </span>
                 </div>
               </div>
-              <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 flex items-center justify-center text-slate-600 font-semibold">
-                <UserIcon className="w-4 h-4" />
+              <div className="w-9 h-9 rounded-full bg-slate-100 border border-slate-300 overflow-hidden flex items-center justify-center text-slate-600 font-semibold">
+                {user.avatar_url ? (
+                  <img src={user.avatar_url} alt={user.full_name} className="w-full h-full object-cover" />
+                ) : (
+                  <UserIcon className="w-4 h-4" />
+                )}
               </div>
-            </div>
+            </Link>
 
             <button
               onClick={logout}

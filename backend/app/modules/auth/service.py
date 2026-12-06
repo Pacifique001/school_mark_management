@@ -13,6 +13,10 @@ from app.core.security import (
 )
 from app.core.errors import UnauthorizedError, ConflictError
 from app.core.audit import log_audit_event
+from app.core.email import send_email
+import jwt
+
+DEFAULT_PASSWORDS = {"TtcSave@2026!", "Teacher@2026", "Password123!", "changeme", "12345678"}
 
 
 class AuthService:
@@ -30,7 +34,7 @@ class AuthService:
 
         # 1. Fetch user
         stmt = text("""
-            SELECT id, username, email, full_name, password_hash, is_active,
+            SELECT id, username, email, phone, full_name, avatar_url, password_hash, is_active,
                    must_change_password, failed_logins, locked_until
             FROM iam.users
             WHERE username = :val OR email = :val
@@ -116,6 +120,8 @@ class AuthService:
         user_data = dict(user)
         user_data["roles"] = roles
         user_data["permissions"] = permissions
+        if password in DEFAULT_PASSWORDS:
+            user_data["must_change_password"] = True
 
         return user_data, access_token, refresh_token
 
@@ -189,6 +195,102 @@ class AuthService:
         """)
         await self.db.execute(update_stmt, {"new_hash": new_hash, "user_id": user_id})
         await self.db.commit()
+
+    async def request_password_reset(self, username_or_email: str) -> Dict:
+        """Generates a 30-minute password reset token and emails it if user exists."""
+        res = await self.db.execute(
+            text("SELECT id, username, email, full_name, is_active FROM iam.users WHERE username = :v OR email = :v LIMIT 1"),
+            {"v": username_or_email.strip()},
+        )
+        u = res.mappings().first()
+        if not u or not u["is_active"]:
+            return {
+                "message": "If an active account matches that username or email, a password reset link has been sent."
+            }
+
+        now = datetime.now(timezone.utc)
+        reset_token = jwt.encode(
+            {
+                "sub": str(u["id"]),
+                "type": "password_reset",
+                "exp": now + timedelta(minutes=30),
+                "iat": now,
+            },
+            settings.SECRET_KEY,
+            algorithm=settings.ALGORITHM,
+        )
+        reset_link = f"{settings.FRONTEND_URL.rstrip('/')}/reset-password?token={reset_token}"
+        email_sent = await send_email(
+            u["email"],
+            "TTC SAVE — Password Reset Request",
+            (
+                f"Hello {u['full_name']},\n\n"
+                f"You requested a password reset for your TTC SAVE account (@{u['username']}).\n"
+                f"Click the link below to set a new password (valid for 30 minutes):\n{reset_link}\n\n"
+                f"Or copy this reset token: {reset_token}\n\n"
+                "If you did not request this, please ignore this email."
+            ),
+        )
+        out: Dict = {
+            "message": "If an active account matches that username or email, a password reset link has been sent.",
+            "email_sent": email_sent,
+        }
+        if not email_sent:
+            # Expose token when SMTP is unconfigured so users/admins can still complete reset cleanly
+            out["reset_token"] = reset_token
+        return out
+
+    async def reset_password_with_token(self, token: str, new_password: str) -> None:
+        """Resets password using a valid password_reset JWT."""
+        try:
+            payload = decode_token(token)
+            if payload.get("type") != "password_reset":
+                raise UnauthorizedError("Invalid password reset token")
+            user_id = uuid.UUID(payload["sub"])
+        except Exception:
+            raise UnauthorizedError("Invalid or expired password reset token")
+
+        new_hash = hash_password(new_password)
+        await self.db.execute(
+            text("""
+                UPDATE iam.users
+                SET password_hash = :new_hash,
+                    must_change_password = FALSE,
+                    failed_logins = 0,
+                    locked_until = NULL,
+                    updated_at = NOW()
+                WHERE id = :uid
+            """),
+            {"new_hash": new_hash, "uid": user_id},
+        )
+        await self.db.commit()
+
+    async def get_profile(self, user_id: uuid.UUID) -> Dict:
+        res = await self.db.execute(
+            text("""
+                SELECT id, username, email, phone, full_name, avatar_url, is_active, must_change_password
+                FROM iam.users WHERE id = :uid
+            """),
+            {"uid": user_id},
+        )
+        row = res.mappings().first()
+        if not row:
+            raise UnauthorizedError("User not found")
+        return dict(row)
+
+    async def update_profile(self, user_id: uuid.UUID, data: Dict) -> Dict:
+        updates = []
+        params: Dict = {"uid": user_id}
+        for field in ("full_name", "email", "phone", "avatar_url"):
+            if field in data and data[field] is not None:
+                updates.append(f"{field} = :{field}")
+                params[field] = data[field]
+        if updates:
+            updates.append("updated_at = NOW()")
+            sql = f"UPDATE iam.users SET {', '.join(updates)} WHERE id = :uid"
+            await self.db.execute(text(sql), params)
+            await self.db.commit()
+        return await self.get_profile(user_id)
 
     async def _get_roles_and_permissions(self, user_id: uuid.UUID) -> Tuple[List[str], List[str]]:
         role_stmt = text("""
