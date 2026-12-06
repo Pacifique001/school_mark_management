@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { useAuth } from '@/features/auth/AuthContext';
-import { apiRequest, getStoredToken } from '@/lib/api';
+import { API_BASE_URL, apiRequest, getStoredToken } from '@/lib/api';
 import {
   User as UserIcon,
   Camera,
@@ -103,8 +103,7 @@ export const ProfilePage: React.FC = () => {
       const formData = new FormData();
       formData.append('file', file);
       const token = getStoredToken();
-      const baseUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api/v1';
-      const resp = await fetch(`${baseUrl}/auth/profile/avatar`, {
+      const resp = await fetch(`${API_BASE_URL}/auth/profile/avatar`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,

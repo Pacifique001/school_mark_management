@@ -5,7 +5,7 @@ const USER_KEY = 'ttc_user';
 
 // Production API URL is configured through Vercel environment variables.
 // The fallback ensures requests still use Render if the variable is missing.
-const API_BASE_URL = (
+export const API_BASE_URL = (
   import.meta.env.VITE_API_URL ||
   'https://school-mark-management.onrender.com/api/v1'
 ).replace(/\/+$/, '');
