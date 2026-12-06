@@ -82,13 +82,19 @@ export const Sidebar: React.FC = () => {
       to: '/settings',
       label: 'System Settings',
       icon: Settings,
-      visible: hasPermission('settings.edit') || user?.roles.includes('ADMIN'),
+      visible:
+        hasPermission('settings.edit') ||
+        user?.roles.includes('ADMIN') ||
+        user?.roles.includes('PRINCIPAL'),
     },
     {
       to: '/audit',
       label: 'Audit Logs',
       icon: ShieldAlert,
-      visible: hasPermission('audit.view') || user?.roles.includes('ADMIN'),
+      visible:
+        hasPermission('audit.view') ||
+        user?.roles.includes('ADMIN') ||
+        user?.roles.includes('PRINCIPAL'),
     },
   ];
 

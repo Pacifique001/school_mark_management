@@ -71,3 +71,15 @@ async def get_user(
     """Get single user account by ID."""
     service = UsersRolesService(db)
     return await service.get_user(user_id)
+
+
+@router.patch("/users/{user_id}", response_model=UserDetailResponse)
+async def update_user(
+    user_id: uuid.UUID,
+    req: UserUpdateRequest,
+    current_user: CurrentUser = Depends(require("users.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    """Update user status or assign roles (Admin or Head Teacher)."""
+    service = UsersRolesService(db)
+    return await service.update_user(user_id, req.model_dump(exclude_unset=True))

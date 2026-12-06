@@ -112,3 +112,34 @@ class UsersRolesService:
         if not row:
             raise NotFoundError("User", user_id)
         return dict(row)
+
+    async def update_user(self, user_id: uuid.UUID, data: Dict) -> Dict:
+        # Ensure user exists
+        await self.get_user(user_id)
+
+        if "is_active" in data and data["is_active"] is not None:
+            await self.db.execute(
+                text("UPDATE iam.users SET is_active = :act WHERE id = :uid"),
+                {"act": bool(data["is_active"]), "uid": user_id},
+            )
+
+        if "role_codes" in data and data["role_codes"] is not None:
+            await self.db.execute(
+                text("DELETE FROM iam.user_roles WHERE user_id = :uid"),
+                {"uid": user_id},
+            )
+            for code in data["role_codes"]:
+                rid = (
+                    await self.db.execute(
+                        text("SELECT id FROM iam.roles WHERE code = :code"),
+                        {"code": code},
+                    )
+                ).scalar()
+                if rid:
+                    await self.db.execute(
+                        text("INSERT INTO iam.user_roles (user_id, role_id) VALUES (:uid, :rid) ON CONFLICT DO NOTHING"),
+                        {"uid": user_id, "rid": rid},
+                    )
+
+        await self.db.commit()
+        return await self.get_user(user_id)

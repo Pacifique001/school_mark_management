@@ -2,7 +2,7 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
-from app.core.deps import CurrentUser, get_current_user, require
+from app.core.deps import CurrentUser, get_current_user, require, require_role
 from .schemas import (
     AcademicYearResponse,
     AcademicYearCreate,
@@ -140,6 +140,18 @@ async def update_class(
 ):
     service = AcademicService(db)
     return await service.update_class(class_id, req.model_dump(exclude_none=True))
+
+
+@router.patch("/classes/{class_id}/class-teacher", response_model=ClassResponse)
+async def assign_class_teacher(
+    class_id: int,
+    req: ClassUpdate,
+    current_user: CurrentUser = Depends(require_role(["DEAN_STUDIES", "PRINCIPAL", "ADMIN"])),
+    db: AsyncSession = Depends(get_db),
+):
+    """Assigns or clears the class teacher for a class (DOS, Head Teacher, or Admin)."""
+    service = AcademicService(db)
+    return await service.update_class(class_id, {"class_teacher_id": req.class_teacher_id})
 
 
 @router.delete("/classes/{class_id}", status_code=status.HTTP_204_NO_CONTENT)

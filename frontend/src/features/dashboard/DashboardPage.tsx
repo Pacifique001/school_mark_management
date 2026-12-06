@@ -19,6 +19,9 @@ import {
   ClipboardCheck,
   Layers,
   Settings,
+  UserPlus,
+  UserCog,
+  Save,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -75,6 +78,99 @@ export const DashboardPage: React.FC = () => {
   const [deanMetrics, setDeanMetrics] = useState<DeanMetrics | null>(null);
   const [principalMetrics, setPrincipalMetrics] = useState<PrincipalMetrics | null>(null);
 
+  // Assign Class Teacher Modal (DOS, Principal, Admin)
+  const [isClassTeacherModalOpen, setIsClassTeacherModalOpen] = useState(false);
+  const [allClasses, setAllClasses] = useState<{ id: number; display_name: string; class_teacher_id: string | null }[]>([]);
+  const [allTeachers, setAllTeachers] = useState<{ id: string; full_name: string; staff_code: string | null }[]>([]);
+  const [savingClassTeacherId, setSavingClassTeacherId] = useState<number | null>(null);
+  const [classTeacherMsg, setClassTeacherMsg] = useState<string | null>(null);
+
+  // Assign User Roles Modal (Principal / Head Teacher & Admin)
+  const [isRoleModalOpen, setIsRoleModalOpen] = useState(false);
+  const [allUsers, setAllUsers] = useState<{ id: string; username: string; full_name: string; email: string | null; is_active: boolean; roles: string[] }[]>([]);
+  const [allRoles, setAllRoles] = useState<{ id: number; code: string; name: string }[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [savingUserId, setSavingUserId] = useState<string | null>(null);
+  const [roleMsg, setRoleMsg] = useState<string | null>(null);
+
+  const openClassTeacherModal = async () => {
+    setIsClassTeacherModalOpen(true);
+    setClassTeacherMsg(null);
+    try {
+      const [clsList, tRes] = await Promise.all([
+        apiRequest<{ id: number; display_name: string; class_teacher_id: string | null }[]>('/classes'),
+        apiRequest<{ items: { id: string; full_name: string; staff_code: string | null }[] }>('/teachers?page_size=200'),
+      ]);
+      setAllClasses(clsList);
+      setAllTeachers(tRes.items || []);
+    } catch {
+      setClassTeacherMsg('Failed to load classes or teachers.');
+    }
+  };
+
+  const handleAssignClassTeacher = async (classId: number, teacherId: string) => {
+    setSavingClassTeacherId(classId);
+    setClassTeacherMsg(null);
+    try {
+      await apiRequest(`/classes/${classId}/class-teacher`, {
+        method: 'PATCH',
+        body: JSON.stringify({ class_teacher_id: teacherId || null }),
+      });
+      setAllClasses((prev) =>
+        prev.map((c) => (c.id === classId ? { ...c, class_teacher_id: teacherId || null } : c))
+      );
+      setClassTeacherMsg('Class teacher assignment saved.');
+    } catch (err: any) {
+      setClassTeacherMsg(err.message || 'Failed to update class teacher.');
+    } finally {
+      setSavingClassTeacherId(null);
+    }
+  };
+
+  const openRoleModal = async () => {
+    setIsRoleModalOpen(true);
+    setRoleMsg(null);
+    try {
+      const [uRes, rList] = await Promise.all([
+        apiRequest<{ items: { id: string; username: string; full_name: string; email: string | null; is_active: boolean; roles: string[] }[] }>('/users?page_size=100'),
+        apiRequest<{ id: number; code: string; name: string }[]>('/roles'),
+      ]);
+      setAllUsers(uRes.items || []);
+      setAllRoles(rList || []);
+    } catch {
+      setRoleMsg('Failed to load users or roles.');
+    }
+  };
+
+  const toggleUserRole = (userId: string, roleCode: string) => {
+    setAllUsers((prev) =>
+      prev.map((u) => {
+        if (u.id !== userId) return u;
+        const has = u.roles.includes(roleCode);
+        return {
+          ...u,
+          roles: has ? u.roles.filter((r) => r !== roleCode) : [...u.roles, roleCode],
+        };
+      })
+    );
+  };
+
+  const handleSaveUserRoles = async (userId: string, roleCodes: string[]) => {
+    setSavingUserId(userId);
+    setRoleMsg(null);
+    try {
+      await apiRequest(`/users/${userId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role_codes: roleCodes }),
+      });
+      setRoleMsg('User roles updated successfully.');
+    } catch (err: any) {
+      setRoleMsg(err.message || 'Failed to update user roles.');
+    } finally {
+      setSavingUserId(null);
+    }
+  };
+
   useEffect(() => {
     if (isTeacher) {
       apiRequest<MyAssignment[]>('/assignments/my')
@@ -123,7 +219,28 @@ export const DashboardPage: React.FC = () => {
         description={`${roleBadgeLabel} • TTC SAVE (221311) • Academic Year 2026/2027`}
       >
         {!isTeacher && (
-          <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
+          <div className="flex flex-wrap items-center gap-2">
+            {(isDean || isAdmin || isPrincipal) && (
+              <button
+                type="button"
+                onClick={openClassTeacherModal}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition-colors"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Assign Class Teacher</span>
+              </button>
+            )}
+            {(isAdmin || isPrincipal) && (
+              <button
+                type="button"
+                onClick={openRoleModal}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
+              >
+                <UserCog className="w-3.5 h-3.5" />
+                <span>Assign User Roles</span>
+              </button>
+            )}
+            <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
             <button
               onClick={() => setActiveTab('OVERVIEW')}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
@@ -148,6 +265,7 @@ export const DashboardPage: React.FC = () => {
             >
               Top Performers
             </button>
+            </div>
           </div>
         )}
       </PageHeader>
@@ -508,7 +626,7 @@ export const DashboardPage: React.FC = () => {
                 </Link>
               ) : null}
 
-              {isAdmin && (
+              {(isAdmin || isPrincipal) && (
                 <Link
                   to="/settings"
                   className="p-3.5 rounded-lg border border-slate-200 hover:border-emerald-300 hover:bg-emerald-50/40 transition-all flex items-center justify-between group"
@@ -613,6 +731,146 @@ export const DashboardPage: React.FC = () => {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Assign Class Teacher Modal (DOS, Head Teacher, Admin) */}
+      {isClassTeacherModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[85vh] flex flex-col">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Assign Class Teacher</h3>
+                <p className="text-xs text-slate-500">
+                  Each Class Teacher can view Progressive &amp; Term Reports for their assigned class only.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsClassTeacherModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            {classTeacherMsg && (
+              <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                {classTeacherMsg}
+              </div>
+            )}
+            <div className="p-4 overflow-y-auto space-y-2.5">
+              {allClasses.map((cls) => (
+                <div
+                  key={cls.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/50"
+                >
+                  <div className="font-bold text-sm text-slate-800">{cls.display_name}</div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={cls.class_teacher_id || ''}
+                      onChange={(e) => handleAssignClassTeacher(cls.id, e.target.value)}
+                      disabled={savingClassTeacherId === cls.id}
+                      className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800 min-w-[220px]"
+                    >
+                      <option value="">-- No Class Teacher Assigned --</option>
+                      {allTeachers.map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.full_name} {t.staff_code ? `(${t.staff_code})` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Assign User Roles Modal (Head Teacher & Admin) */}
+      {isRoleModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between">
+              <div>
+                <h3 className="font-bold text-slate-900 text-base">Assign Roles to Users</h3>
+                <p className="text-xs text-slate-500">
+                  Head Teacher &amp; Admin can grant or revoke roles to control what each user can view and manage.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsRoleModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="px-4 pt-3">
+              <input
+                type="text"
+                placeholder="Search user by name or username..."
+                value={userSearch}
+                onChange={(e) => setUserSearch(e.target.value)}
+                className="w-full text-xs p-2 border border-slate-300 rounded-lg"
+              />
+            </div>
+            {roleMsg && (
+              <div className="mx-4 mt-3 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+                {roleMsg}
+              </div>
+            )}
+            <div className="p-4 overflow-y-auto space-y-3">
+              {allUsers
+                .filter(
+                  (u) =>
+                    u.full_name.toLowerCase().includes(userSearch.toLowerCase()) ||
+                    u.username.toLowerCase().includes(userSearch.toLowerCase())
+                )
+                .map((u) => (
+                  <div key={u.id} className="p-3 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <span className="font-bold text-sm text-slate-900">{u.full_name}</span>
+                        <span className="ml-2 text-xs font-mono text-slate-500">@{u.username}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveUserRoles(u.id, u.roles)}
+                        disabled={savingUserId === u.id}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold"
+                      >
+                        <Save className="w-3 h-3" />
+                        <span>{savingUserId === u.id ? 'Saving...' : 'Save Roles'}</span>
+                      </button>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {allRoles.map((r) => {
+                        const checked = u.roles.includes(r.code);
+                        return (
+                          <label
+                            key={r.code}
+                            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
+                              checked
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-800'
+                                : 'bg-white border-slate-200 text-slate-600'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => toggleUserRole(u.id, r.code)}
+                              className="rounded border-slate-300 text-emerald-600"
+                            />
+                            <span>{r.name}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+            </div>
           </div>
         </div>
       )}

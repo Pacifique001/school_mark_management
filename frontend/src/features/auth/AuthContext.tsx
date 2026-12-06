@@ -63,6 +63,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const hasPermission = (permission: string): boolean => {
     if (!user) return false;
+    if (user.roles.includes('ADMIN') || user.roles.includes('PRINCIPAL')) return true;
     return user.permissions.includes(permission);
   };
 

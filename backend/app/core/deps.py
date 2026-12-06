@@ -98,6 +98,8 @@ async def get_current_user(
 def require(permission_code: str) -> Callable:
     """Dependency factory checking that current user has the specified permission."""
     async def permission_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if "ADMIN" in current_user.roles or "PRINCIPAL" in current_user.roles:
+            return current_user
         if permission_code not in current_user.permissions:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -114,6 +116,8 @@ require_permission = require
 def require_any(permission_codes: List[str]) -> Callable:
     """Dependency factory checking that current user has at least one of the specified permissions."""
     async def permission_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if "ADMIN" in current_user.roles or "PRINCIPAL" in current_user.roles:
+            return current_user
         if not any(code in current_user.permissions for code in permission_codes):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -127,6 +131,8 @@ def require_any(permission_codes: List[str]) -> Callable:
 def require_role(allowed_roles: List[str]) -> Callable:
     """Dependency factory checking that current user has one of the specified roles."""
     async def role_checker(current_user: CurrentUser = Depends(get_current_user)) -> CurrentUser:
+        if "PRINCIPAL" in current_user.roles and "ADMIN" in allowed_roles:
+            return current_user
         if not any(r in current_user.roles for r in allowed_roles):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
