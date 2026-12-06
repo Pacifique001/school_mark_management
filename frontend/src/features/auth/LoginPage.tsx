@@ -70,14 +70,6 @@ export const LoginPage: React.FC = () => {
                   placeholder="Enter your username or email"
                 />
               </div>
-              <div className="flex justify-end mt-1.5">
-                <Link
-                  to="/forgot-password"
-                  className="text-xs font-semibold text-emerald-700 hover:text-emerald-800"
-                >
-                  Forgot password?
-                </Link>
-              </div>
             </div>
 
             <div>
