@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { apiRequest } from '@/lib/api';
 import { Printer, Download, Loader2, AlertCircle } from 'lucide-react';
+import html2canvas from 'html2canvas';
+import { jsPDF } from 'jspdf';
 
 interface ClassOption {
   id: number;
@@ -102,6 +104,7 @@ export const ReportCardViewerPage: React.FC = () => {
   const [selectedTerm, setSelectedTerm] = useState<ReportTermOption>('1');
   const [report, setReport] = useState<ProgressiveReportResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [downloading, setDownloading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const reportSheetRef = useRef<HTMLDivElement>(null);
 
@@ -109,42 +112,44 @@ export const ReportCardViewerPage: React.FC = () => {
     window.print();
   };
 
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!report || !reportSheetRef.current) return;
-    const clone = reportSheetRef.current.cloneNode(true) as HTMLElement;
-    clone.querySelectorAll('img').forEach((img) => {
-      const src = img.getAttribute('src');
-      if (src && src.startsWith('/')) {
-        img.setAttribute('src', `${window.location.origin}${src}`);
-      }
-    });
-    const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>${report.student_name} - ${report.class_name} - ${selectedTerm === 'ALL' ? 'Annual' : `Term ${selectedTerm}`} Report</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    @page { size: A4; margin: 10mm; }
-    body { background: #fff; font-family: Georgia, serif; }
-  </style>
-</head>
-<body class="p-4">
-  ${clone.outerHTML}
-</body>
-</html>`;
-    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    const safeName = report.student_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
-    const safeCls = report.class_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
-    const termTag = selectedTerm === 'ALL' ? 'Annual' : `Term${selectedTerm}`;
-    a.href = url;
-    a.download = `${safeName}_${safeCls}_${termTag}_Report.html`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    setDownloading(true);
+    setErrorMsg(null);
+    try {
+      const el = reportSheetRef.current;
+      const canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+      });
+      const imgData = canvas.toDataURL('image/png');
+      const isLandscape = selectedTerm === 'ALL';
+      const pdf = new jsPDF({
+        orientation: isLandscape ? 'landscape' : 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+      const pageWidth = pdf.internal.pageSize.getWidth();
+      const pageHeight = pdf.internal.pageSize.getHeight();
+      const margin = 8;
+      const maxW = pageWidth - margin * 2;
+      const maxH = pageHeight - margin * 2;
+      const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
+      const imgW = canvas.width * ratio;
+      const imgH = canvas.height * ratio;
+      const x = (pageWidth - imgW) / 2;
+      pdf.addImage(imgData, 'PNG', x, margin, imgW, imgH);
+
+      const safeName = report.student_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const safeCls = report.class_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+      const termTag = selectedTerm === 'ALL' ? 'Annual' : `Term${selectedTerm}`;
+      pdf.save(`${safeName}_${safeCls}_${termTag}_Report.pdf`);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Could not generate PDF directly. Please use Print / Save PDF.');
+    } finally {
+      setDownloading(false);
+    }
   };
 
   useEffect(() => {
@@ -288,11 +293,11 @@ export const ReportCardViewerPage: React.FC = () => {
           <div className="flex items-center gap-2">
             <button
               onClick={handleDownload}
-              disabled={!report}
+              disabled={!report || downloading}
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors"
             >
               <Download className="w-4 h-4" />
-              <span>Download Report</span>
+              <span>{downloading ? 'Generating PDF...' : 'Download PDF'}</span>
             </button>
             <button
               onClick={handlePrint}
