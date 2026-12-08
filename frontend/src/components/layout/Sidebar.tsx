@@ -105,7 +105,7 @@ export const Sidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 min-h-screen">
+    <aside className="w-64 bg-slate-900 text-slate-200 flex flex-col shrink-0 min-h-screen print:hidden">
       {/* Brand Header */}
       <div className="p-4 border-b border-slate-800 flex items-center gap-3">
         <div className="w-10 h-10 rounded-lg bg-emerald-600 flex items-center justify-center text-white font-bold shadow-md">
