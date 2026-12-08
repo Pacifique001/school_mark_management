@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { apiRequest } from '@/lib/api';
 import { Printer, Download, Loader2, AlertCircle } from 'lucide-react';
-import html2canvas from 'html2canvas';
+import { toPng } from 'html-to-image';
 import { jsPDF } from 'jspdf';
 
 interface ClassOption {
@@ -118,12 +118,17 @@ export const ReportCardViewerPage: React.FC = () => {
     setErrorMsg(null);
     try {
       const el = reportSheetRef.current;
-      const canvas = await html2canvas(el, {
-        scale: 2,
-        useCORS: true,
+      const imgData = await toPng(el, {
+        pixelRatio: 2,
         backgroundColor: '#ffffff',
+        cacheBust: true,
       });
-      const imgData = canvas.toDataURL('image/png');
+      const img = new Image();
+      img.src = imgData;
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error('Failed to load rendered report image'));
+      });
       const isLandscape = selectedTerm === 'ALL';
       const pdf = new jsPDF({
         orientation: isLandscape ? 'landscape' : 'portrait',
@@ -135,9 +140,9 @@ export const ReportCardViewerPage: React.FC = () => {
       const margin = 8;
       const maxW = pageWidth - margin * 2;
       const maxH = pageHeight - margin * 2;
-      const ratio = Math.min(maxW / canvas.width, maxH / canvas.height);
-      const imgW = canvas.width * ratio;
-      const imgH = canvas.height * ratio;
+      const ratio = Math.min(maxW / img.width, maxH / img.height);
+      const imgW = img.width * ratio;
+      const imgH = img.height * ratio;
       const x = (pageWidth - imgW) / 2;
       pdf.addImage(imgData, 'PNG', x, margin, imgW, imgH);
 
