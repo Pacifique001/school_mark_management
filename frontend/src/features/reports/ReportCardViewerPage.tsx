@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { apiRequest } from '@/lib/api';
-import { Printer, Loader2, AlertCircle } from 'lucide-react';
+import { Printer, Download, Loader2, AlertCircle } from 'lucide-react';
 
 interface ClassOption {
   id: number;
@@ -103,9 +103,48 @@ export const ReportCardViewerPage: React.FC = () => {
   const [report, setReport] = useState<ProgressiveReportResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const reportSheetRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleDownload = () => {
+    if (!report || !reportSheetRef.current) return;
+    const clone = reportSheetRef.current.cloneNode(true) as HTMLElement;
+    clone.querySelectorAll('img').forEach((img) => {
+      const src = img.getAttribute('src');
+      if (src && src.startsWith('/')) {
+        img.setAttribute('src', `${window.location.origin}${src}`);
+      }
+    });
+    const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>${report.student_name} - ${report.class_name} - ${selectedTerm === 'ALL' ? 'Annual' : `Term ${selectedTerm}`} Report</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @page { size: A4; margin: 10mm; }
+    body { background: #fff; font-family: Georgia, serif; }
+  </style>
+</head>
+<body class="p-4">
+  ${clone.outerHTML}
+</body>
+</html>`;
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const safeName = report.student_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const safeCls = report.class_name.replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const termTag = selectedTerm === 'ALL' ? 'Annual' : `Term${selectedTerm}`;
+    a.href = url;
+    a.download = `${safeName}_${safeCls}_${termTag}_Report.html`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
   };
 
   useEffect(() => {
@@ -246,14 +285,24 @@ export const ReportCardViewerPage: React.FC = () => {
           title="Official Student Progressive & Annual Report"
           description="Dynamically generated from live Periodic Reports (M.T) + Final End-Term Exam (EX) marks across Terms 1, 2, and 3."
         >
-          <button
-            onClick={handlePrint}
-            disabled={!report}
-            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors"
-          >
-            <Printer className="w-4 h-4" />
-            <span>Print Report Card (A4)</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={handleDownload}
+              disabled={!report}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download Report</span>
+            </button>
+            <button
+              onClick={handlePrint}
+              disabled={!report}
+              className="flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs shadow-xs transition-colors"
+            >
+              <Printer className="w-4 h-4" />
+              <span>Print / Save PDF (A4)</span>
+            </button>
+          </div>
         </PageHeader>
 
         {/* Class, Student & Report Term Selectors */}
@@ -331,7 +380,7 @@ export const ReportCardViewerPage: React.FC = () => {
         </div>
       ) : (
         /* Official A4 Report Card Sheet */
-        <div className="bg-white max-w-[210mm] mx-auto p-6 border border-slate-300 shadow-xl print:shadow-none print:border-none print:p-0 print:max-w-none print:m-0 text-slate-900 font-serif text-[10px]">
+        <div ref={reportSheetRef} className="bg-white max-w-[210mm] mx-auto p-6 border border-slate-300 shadow-xl print:shadow-none print:border-none print:p-0 print:max-w-none print:m-0 text-slate-900 font-serif text-[10px]">
           {/* Header with Official TTC Save & Rwanda Logos */}
           <div className="flex items-center justify-between pb-2 mb-1">
             <div className="flex items-center gap-4">

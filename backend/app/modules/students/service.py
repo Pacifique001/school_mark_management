@@ -368,3 +368,92 @@ class StudentService:
         base["latest_rank"] = r_row["rank"] if r_row else None
         base["class_size"] = r_row["class_size"] if r_row else None
         return base
+
+    async def transfer_student_class(
+        self, student_id: uuid.UUID, target_class_id: int, author_id: Optional[str] = None
+    ) -> Dict:
+        """Moves an existing student to target_class_id (or enrolls if not yet enrolled) without re-registration."""
+        s_row = (
+            await self.db.execute(
+                text("SELECT id, full_name FROM people.students WHERE id = :sid"),
+                {"sid": student_id},
+            )
+        ).mappings().first()
+        if not s_row:
+            raise NotFoundError(f"Student '{student_id}' not found")
+
+        c_row = (
+            await self.db.execute(
+                text("SELECT id, display_name FROM acad.classes WHERE id = :cid"),
+                {"cid": target_class_id},
+            )
+        ).mappings().first()
+        if not c_row:
+            raise NotFoundError(f"Class '{target_class_id}' not found")
+
+        # Check if already actively enrolled in target class
+        existing_target = (
+            await self.db.execute(
+                text("""
+                    SELECT id, status FROM people.enrollments
+                    WHERE student_id = :sid AND class_id = :cid
+                    LIMIT 1
+                """),
+                {"sid": student_id, "cid": target_class_id},
+            )
+        ).mappings().first()
+
+        # Find current active enrollment
+        cur_active = (
+            await self.db.execute(
+                text("""
+                    SELECT id, class_id FROM people.enrollments
+                    WHERE student_id = :sid AND status = 'ACTIVE'
+                    ORDER BY joined_on DESC NULLS LAST
+                    LIMIT 1
+                """),
+                {"sid": student_id},
+            )
+        ).mappings().first()
+
+        if existing_target:
+            await self.db.execute(
+                text("UPDATE people.enrollments SET status = 'ACTIVE' WHERE id = :eid"),
+                {"eid": existing_target["id"]},
+            )
+            if cur_active and cur_active["id"] != existing_target["id"]:
+                await self.db.execute(
+                    text("UPDATE people.enrollments SET status = 'TRANSFERRED' WHERE id = :eid"),
+                    {"eid": cur_active["id"]},
+                )
+        elif cur_active:
+            await self.db.execute(
+                text("UPDATE people.enrollments SET class_id = :cid WHERE id = :eid"),
+                {"cid": target_class_id, "eid": cur_active["id"]},
+            )
+        else:
+            await self.db.execute(
+                text("""
+                    INSERT INTO people.enrollments (id, student_id, class_id, status)
+                    VALUES (gen_random_uuid(), :sid, :cid, 'ACTIVE')
+                """),
+                {"sid": student_id, "cid": target_class_id},
+            )
+
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="STUDENT_CLASS_TRANSFERRED",
+                resource_type="people.enrollments",
+                resource_id=str(student_id),
+                payload_after={"target_class_id": target_class_id, "class_name": c_row["display_name"]},
+            )
+        await self.db.commit()
+        return {
+            "student_id": str(student_id),
+            "student_name": s_row["full_name"],
+            "class_id": target_class_id,
+            "class_name": c_row["display_name"],
+            "message": f"{s_row['full_name']} is now enrolled in {c_row['display_name']}.",
+        }

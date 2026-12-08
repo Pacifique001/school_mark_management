@@ -1,9 +1,9 @@
 from typing import Optional
 import uuid
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
-from app.core.deps import CurrentUser, get_current_user, require
+from app.core.deps import CurrentUser, get_current_user, require, require_role
 from app.core.pagination import PaginatedResponse, PageParams
 from .schemas import (
     StudentCreateRequest,
@@ -85,3 +85,15 @@ async def delete_student(
 ):
     service = StudentService(db)
     await service.delete_student(student_id, author_id=str(current_user.id))
+
+
+@router.post("/{student_id}/transfer-class")
+async def transfer_student_class(
+    student_id: uuid.UUID,
+    target_class_id: int = Body(..., embed=True),
+    current_user: CurrentUser = Depends(require_role(["DEAN_STUDIES", "PRINCIPAL", "ADMIN"])),
+    db: AsyncSession = Depends(get_db),
+):
+    """Moves or adds an existing student to target_class_id without re-registering them."""
+    service = StudentService(db)
+    return await service.transfer_student_class(student_id, target_class_id, author_id=str(current_user.id))

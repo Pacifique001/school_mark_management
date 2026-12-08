@@ -3,7 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
-from app.core.deps import CurrentUser, get_current_user, require
+from app.core.deps import CurrentUser, get_current_user, require, require_role
 from .schemas import (
     TeacherAssignmentCreate,
     TeacherAssignmentUpdate,
@@ -18,7 +18,7 @@ router = APIRouter(prefix="/assignments", tags=["Teacher Assignments"])
 @router.post("", response_model=TeacherAssignmentResponse, status_code=status.HTTP_201_CREATED)
 async def assign_teacher(
     req: TeacherAssignmentCreate,
-    current_user: CurrentUser = Depends(require("teachers.assign")),
+    current_user: CurrentUser = Depends(require_role(["DEAN_STUDIES", "PRINCIPAL", "ADMIN"])),
     db: AsyncSession = Depends(get_db),
 ):
     service = AssignmentService(db)
@@ -63,7 +63,7 @@ async def list_class_assignments(
 async def update_assignment(
     assignment_id: uuid.UUID,
     req: TeacherAssignmentUpdate,
-    current_user: CurrentUser = Depends(require("teachers.assign")),
+    current_user: CurrentUser = Depends(require_role(["DEAN_STUDIES", "PRINCIPAL", "ADMIN"])),
     db: AsyncSession = Depends(get_db),
 ):
     service = AssignmentService(db)
@@ -73,7 +73,7 @@ async def update_assignment(
 @router.delete("/{assignment_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_assignment(
     assignment_id: uuid.UUID,
-    current_user: CurrentUser = Depends(require("teachers.assign")),
+    current_user: CurrentUser = Depends(require_role(["DEAN_STUDIES", "PRINCIPAL", "ADMIN"])),
     db: AsyncSession = Depends(get_db),
 ):
     service = AssignmentService(db)

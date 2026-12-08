@@ -169,6 +169,10 @@ class AssignmentService:
         return dict(row)
 
     async def remove_assignment(self, assignment_id: uuid.UUID, author_id: Optional[str] = None) -> None:
+        await self.db.execute(
+            text("UPDATE assess.assessments SET teacher_assignment_id = NULL WHERE teacher_assignment_id = :id"),
+            {"id": assignment_id},
+        )
         res = await self.db.execute(
             text("DELETE FROM people.teacher_assignments WHERE id = :id RETURNING id"),
             {"id": assignment_id},
