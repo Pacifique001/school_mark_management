@@ -118,10 +118,20 @@ export const ReportCardViewerPage: React.FC = () => {
     setErrorMsg(null);
     try {
       const el = reportSheetRef.current;
+      const captureWidth = Math.max(el.scrollWidth, el.offsetWidth);
+      const captureHeight = Math.max(el.scrollHeight, el.offsetHeight);
       const imgData = await toPng(el, {
         pixelRatio: 2,
         backgroundColor: '#ffffff',
         cacheBust: true,
+        width: captureWidth,
+        height: captureHeight,
+        style: {
+          margin: '0',
+          boxShadow: 'none',
+          width: `${captureWidth}px`,
+          height: `${captureHeight}px`,
+        },
       });
       const img = new Image();
       img.src = imgData;
