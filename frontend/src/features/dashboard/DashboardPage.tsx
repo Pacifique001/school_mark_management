@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { UnconfirmedBadge } from '@/components/common/UnconfirmedBadge';
 import { useAuth } from '@/features/auth/AuthContext';
-import { apiRequest } from '@/lib/api';
+import { API_BASE_URL, apiRequest, getStoredToken } from '@/lib/api';
 import {
   Calendar,
   ArrowRight,
@@ -104,6 +104,8 @@ export const DashboardPage: React.FC = () => {
   const [studentPoolResults, setStudentPoolResults] = useState<{ id: string; admission_no: string | null; full_name: string; current_class?: string | null; class_id?: number | null }[]>([]);
   const [classStudentsMsg, setClassStudentsMsg] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [enrollSourceMode, setEnrollSourceMode] = useState<'EXISTING' | 'EXCEL'>('EXISTING');
+  const [excelFile, setExcelFile] = useState<File | null>(null);
 
   // Manage Subject Assignments Modal (DOS, Principal, Admin)
   const [isSubjectAssignModalOpen, setIsSubjectAssignModalOpen] = useState(false);
@@ -187,6 +189,58 @@ export const DashboardPage: React.FC = () => {
       await searchAllStudentsForMove(studentPoolSearch);
     } catch (err: any) {
       setClassStudentsMsg(err.message || 'Failed to bulk enroll students.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleDownloadStudentTemplate = async () => {
+    const token = getStoredToken();
+    const resp = await fetch(`${API_BASE_URL}/imports/students-template`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+    if (!resp.ok) {
+      setClassStudentsMsg('Failed to download Excel template.');
+      return;
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'ttc_save_student_roster_template.xlsx';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleImportExcelToClass = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!manageClassId || !excelFile) return;
+    setBulkBusy(true);
+    setClassStudentsMsg(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', excelFile);
+      formData.append('class_id', String(manageClassId));
+      const token = getStoredToken();
+      const resp = await fetch(`${API_BASE_URL}/imports/students-excel`, {
+        method: 'POST',
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: formData,
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.detail || 'Excel import failed.');
+      }
+      setClassStudentsMsg(
+        `Imported & enrolled: ${data.created ?? 0} new, ${data.enrolled ?? data.updated ?? 0} enrolled into class.`
+      );
+      setExcelFile(null);
+      await loadClassStudentsForManage(manageClassId);
+      await searchAllStudentsForMove(studentPoolSearch);
+    } catch (err: any) {
+      setClassStudentsMsg(err.message || 'Failed to import Excel student list.');
     } finally {
       setBulkBusy(false);
     }
@@ -1191,48 +1245,112 @@ export const DashboardPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Right: Search Any Existing Student to Add/Move into Target Class */}
+              {/* Right: Choose Existing List OR New (Import Excel File) */}
               <div className="border border-slate-200 rounded-xl p-3 flex flex-col max-h-[60vh]">
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="block text-xs font-semibold text-slate-500 uppercase">
-                    Search Existing Students Across School
-                  </label>
+                <div className="flex items-center gap-2 mb-3 border-b border-slate-200 pb-2">
                   <button
                     type="button"
-                    onClick={handleBulkEnrollShown}
-                    disabled={bulkBusy || studentPoolResults.filter((s) => s.class_id !== manageClassId).length === 0}
-                    className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold"
+                    onClick={() => setEnrollSourceMode('EXISTING')}
+                    className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      enrollSourceMode === 'EXISTING'
+                        ? 'bg-slate-900 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
                   >
-                    Enroll All Shown
+                    From Existing List
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEnrollSourceMode('EXCEL')}
+                    className={`flex-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                      enrollSourceMode === 'EXCEL'
+                        ? 'bg-emerald-700 text-white'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                  >
+                    New (Import Excel File)
                   </button>
                 </div>
-                <input
-                  type="text"
-                  value={studentPoolSearch}
-                  onChange={(e) => searchAllStudentsForMove(e.target.value)}
-                  placeholder="Type student name or admission no..."
-                  className="w-full text-xs p-2 border border-slate-300 rounded-lg mb-3"
-                />
-                <div className="overflow-y-auto space-y-1.5 flex-1">
-                  {studentPoolResults.map((st) => (
-                    <div key={st.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                      <div>
-                        <div className="font-bold text-slate-800">{st.full_name}</div>
-                        <div className="text-[11px] text-slate-500">
-                          {st.admission_no || '—'} {st.current_class ? `• Currently: ${st.current_class}` : ''}
-                        </div>
-                      </div>
+
+                {enrollSourceMode === 'EXISTING' ? (
+                  <>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <label className="block text-xs font-semibold text-slate-500 uppercase">
+                        Search Existing Students
+                      </label>
                       <button
                         type="button"
-                        onClick={() => handleTransferStudent(st.id, manageClassId)}
-                        disabled={st.class_id === manageClassId}
-                        className="px-2.5 py-1 rounded bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white text-[11px] font-semibold shrink-0"
+                        onClick={handleBulkEnrollShown}
+                        disabled={bulkBusy || studentPoolResults.filter((s) => s.class_id !== manageClassId).length === 0}
+                        className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold"
                       >
-                        {st.class_id === manageClassId ? 'In Class' : 'Add / Move Here'}
+                        Enroll All Shown
                       </button>
                     </div>
-                  ))}
-                </div>
+                    <input
+                      type="text"
+                      value={studentPoolSearch}
+                      onChange={(e) => searchAllStudentsForMove(e.target.value)}
+                      placeholder="Type student name or admission no..."
+                      className="w-full text-xs p-2 border border-slate-300 rounded-lg mb-3"
+                    />
+                    <div className="overflow-y-auto space-y-1.5 flex-1">
+                      {studentPoolResults.map((st) => (
+                        <div key={st.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                          <div>
+                            <div className="font-bold text-slate-800">{st.full_name}</div>
+                            <div className="text-[11px] text-slate-500">
+                              {st.admission_no || '—'} {st.current_class ? `• Currently: ${st.current_class}` : ''}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleTransferStudent(st.id, manageClassId)}
+                            disabled={st.class_id === manageClassId}
+                            className="px-2.5 py-1 rounded bg-blue-700 hover:bg-blue-800 disabled:opacity-40 text-white text-[11px] font-semibold shrink-0"
+                          >
+                            {st.class_id === manageClassId ? 'In Class' : 'Add / Move Here'}
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <form onSubmit={handleImportExcelToClass} className="space-y-3 flex-1 flex flex-col justify-between">
+                    <div className="space-y-3">
+                      <p className="text-xs text-slate-600">
+                        Upload an Excel (<code>.xlsx</code>, <code>.xls</code>) or CSV file containing the list of students to enroll directly into{' '}
+                        <strong>{allClasses.find((c) => c.id === manageClassId)?.display_name || 'the selected class'}</strong>.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleDownloadStudentTemplate}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-300"
+                      >
+                        Download Excel Template (.xlsx)
+                      </button>
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-600 mb-1">
+                          Select Excel / CSV File
+                        </label>
+                        <input
+                          type="file"
+                          accept=".xlsx,.xls,.csv"
+                          required
+                          onChange={(e) => setExcelFile(e.target.files?.[0] || null)}
+                          className="block w-full text-xs text-slate-700 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-800 hover:file:bg-emerald-100"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={bulkBusy || !excelFile}
+                      className="w-full py-2.5 px-4 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold"
+                    >
+                      {bulkBusy ? 'Importing & Enrolling...' : 'Import Excel & Enroll All Students'}
+                    </button>
+                  </form>
+                )}
               </div>
             </div>
           </div>
