@@ -295,10 +295,28 @@ export const MarksEntryPage: React.FC = () => {
     return { isValid: true };
   };
 
+  const missingMarksStudents = marks.filter(
+    (m) => m.flag === 'PRESENT' && m.enteredValue.trim() === ''
+  );
+
   const handleSave = async () => {
     if (!assessmentId) {
       setErrorMsg('No active assessment cell found for this class/subject/period.');
       return;
+    }
+    if (missingMarksStudents.length > 0) {
+      const preview = missingMarksStudents
+        .slice(0, 5)
+        .map((m) => m.full_name)
+        .join(', ');
+      const extra =
+        missingMarksStudents.length > 5
+          ? ` and ${missingMarksStudents.length - 5} more`
+          : '';
+      const proceed = window.confirm(
+        `Missing Marks Alert: ${missingMarksStudents.length} PRESENT student(s) have no mark entered (${preview}${extra}).\n\nSave as draft anyway?`
+      );
+      if (!proceed) return;
     }
     setSaving(true);
     setErrorMsg(null);
@@ -319,7 +337,9 @@ export const MarksEntryPage: React.FC = () => {
       setSaveSuccess(
         entryMode === 'QUIZ'
           ? 'Quiz/test marks saved to PostgreSQL successfully.'
-          : 'Marks saved to PostgreSQL successfully.'
+          : missingMarksStudents.length > 0
+          ? `Draft saved, but ${missingMarksStudents.length} student(s) still missing marks.`
+          : 'All student marks saved to PostgreSQL successfully.'
       );
       await loadGrid();
       if (entryMode === 'QUIZ') {
@@ -379,6 +399,20 @@ export const MarksEntryPage: React.FC = () => {
 
   const handleWorkflowAction = async (action: 'submit' | 'verify' | 'return', body: any = {}) => {
     if (!assessmentId) return;
+    if (action === 'submit' && missingMarksStudents.length > 0) {
+      const preview = missingMarksStudents
+        .slice(0, 5)
+        .map((m) => m.full_name)
+        .join(', ');
+      const extra =
+        missingMarksStudents.length > 5
+          ? ` and ${missingMarksStudents.length - 5} more`
+          : '';
+      setErrorMsg(
+        `Cannot submit to Class Teacher: ${missingMarksStudents.length} PRESENT student(s) are missing marks (${preview}${extra}). Please enter all marks or mark them Absent/Excused.`
+      );
+      return;
+    }
     setErrorMsg(null);
     setSaveSuccess(null);
     try {
@@ -386,7 +420,11 @@ export const MarksEntryPage: React.FC = () => {
         method: 'POST',
         body: JSON.stringify(body),
       });
-      setSaveSuccess(`Assessment ${action}ed successfully.`);
+      setSaveSuccess(
+        action === 'submit'
+          ? 'Marks submitted to Class Teacher for review.'
+          : `Assessment ${action}ed successfully.`
+      );
       await loadGrid();
     } catch (err: any) {
       setErrorMsg(err.message || `Failed to ${action} assessment`);
@@ -438,12 +476,12 @@ export const MarksEntryPage: React.FC = () => {
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs transition-colors disabled:opacity-50"
             >
               <Send className="w-4 h-4" />
-              <span>Submit to DOS</span>
+              <span>Submit to Class Teacher</span>
             </button>
           </>
         )}
 
-        {workflowState === 'SUBMITTED' && hasPermission('marks.verify') && (
+        {(workflowState === 'SUBMITTED' || workflowState === 'UNDER_REVIEW') && hasPermission('marks.verify') && (
           <>
             <button
               onClick={() => handleWorkflowAction('return', { comment: 'Returned by DOS for revision' })}
@@ -715,10 +753,22 @@ export const MarksEntryPage: React.FC = () => {
 
       {/* Marks Entry Grid */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="p-3 px-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs text-slate-600">
-          <span>
-            Showing <strong>{marks.length}</strong> enrolled students ({enteredCount} entered)
-          </span>
+        <div className="p-3 px-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>
+              Showing <strong>{marks.length}</strong> enrolled students ({enteredCount} entered)
+            </span>
+            {marks.length > 0 && missingMarksStudents.length > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold border border-amber-200">
+                {missingMarksStudents.length} missing mark{missingMarksStudents.length === 1 ? '' : 's'}
+              </span>
+            )}
+            {marks.length > 0 && missingMarksStudents.length === 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold border border-emerald-200">
+                All students marked
+              </span>
+            )}
+          </div>
           <span className="font-mono text-slate-500">Comma decimals (e.g. "28,43") auto-normalise</span>
         </div>
 

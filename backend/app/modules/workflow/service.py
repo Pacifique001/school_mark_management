@@ -78,8 +78,22 @@ class WorkflowService:
         # Enforce role scoping
         if target_state == "SUBMITTED" and not any(r in user_roles for r in ("TEACHER", "ADMIN")):
             raise ForbiddenError("Only teachers or administrators can submit marks")
-        if target_state in ("VERIFIED", "RETURNED") and not any(r in user_roles for r in ("DEAN_STUDIES", "ADMIN")):
-            raise ForbiddenError("Only Dean of Studies can verify or return marks")
+        if target_state == "VERIFIED":
+            if not any(r in user_roles for r in ("DEAN_STUDIES", "PRINCIPAL", "ADMIN")):
+                raise ForbiddenError("Only Dean of Studies or Principal can verify marks")
+            # Enforce Class Teacher approval gate if a class teacher is assigned to this class
+            if curr_state == "SUBMITTED":
+                ct_res = await self.db.execute(
+                    text("SELECT class_teacher_id FROM acad.classes WHERE id = :cid"),
+                    {"cid": current["class_section_id"]},
+                )
+                ct_row = ct_res.mappings().first()
+                if ct_row and ct_row["class_teacher_id"] is not None:
+                    raise ConflictError(
+                        "Marks must first be approved by the Class Teacher before DOS final verification"
+                    )
+        if target_state == "RETURNED" and not any(r in user_roles for r in ("DEAN_STUDIES", "PRINCIPAL", "ADMIN")):
+            raise ForbiddenError("Only Dean of Studies or Principal can return marks")
         if target_state == "APPROVED" and not any(r in user_roles for r in ("PRINCIPAL", "ADMIN")):
             raise ForbiddenError("Only Principal can approve marks")
         if target_state == "PUBLISHED" and not any(r in user_roles for r in ("PRINCIPAL", "DEAN_STUDIES", "ADMIN")):
@@ -168,3 +182,201 @@ class WorkflowService:
         """)
         res = await self.db.execute(stmt, {"aid": assessment_id})
         return [dict(r) for r in res.mappings().all()]
+
+    async def get_class_teacher_assessments(self, user_id: str, user_roles: List[str]) -> Dict:
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        is_admin_or_dos = any(r in user_roles for r in ("DEAN_STUDIES", "PRINCIPAL", "ADMIN"))
+
+        if is_admin_or_dos:
+            cls_stmt = text("""
+                SELECT c.id, c.display_name AS code, c.display_name AS name, c.level_id,
+                       u.full_name AS class_teacher_name
+                FROM acad.classes c
+                LEFT JOIN people.teachers t ON t.id = c.class_teacher_id
+                LEFT JOIN iam.users u ON u.id = t.user_id
+                WHERE c.class_teacher_id IS NOT NULL
+                ORDER BY c.level_id, c.display_name
+            """)
+            cls_res = await self.db.execute(cls_stmt)
+        else:
+            cls_stmt = text("""
+                SELECT c.id, c.display_name AS code, c.display_name AS name, c.level_id,
+                       u.full_name AS class_teacher_name
+                FROM acad.classes c
+                JOIN people.teachers t ON t.id = c.class_teacher_id
+                JOIN iam.users u ON u.id = t.user_id
+                WHERE t.user_id = :uid
+                ORDER BY c.level_id, c.display_name
+            """)
+            cls_res = await self.db.execute(cls_stmt, {"uid": uid})
+
+        classes = [dict(r) for r in cls_res.mappings().all()]
+        for c in classes:
+            c["id"] = str(c["id"])
+
+        if not classes:
+            return {"classes": [], "assessments": []}
+
+        class_ids = [int(c["id"]) for c in classes]
+        stmt = text("""
+            SELECT a.id, a.class_section_id, c.display_name AS class_code, c.display_name AS class_name,
+                   a.subject_id, s.code AS subject_code, s.name AS subject_name,
+                   a.term_id, t.name AS term_name,
+                   a.name AS assessment_name, a.category, a.max_mark, a.state, a.updated_at,
+                   u.full_name AS teacher_name,
+                   (SELECT COUNT(*) FROM people.enrollments e
+                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE') AS enrolled_count,
+                   (SELECT COUNT(*) FROM people.enrollments e
+                    JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = a.id
+                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE'
+                      AND (m.is_absent = true OR m.raw_mark IS NOT NULL)) AS marks_entered_count
+            FROM assess.assessments a
+            JOIN acad.classes c ON c.id = a.class_section_id
+            JOIN acad.subjects s ON s.id = a.subject_id
+            LEFT JOIN acad.terms t ON t.id = a.term_id
+            LEFT JOIN iam.users u ON u.id = a.created_by
+            WHERE a.class_section_id = ANY(:cids)
+            ORDER BY
+                CASE a.state
+                    WHEN 'SUBMITTED' THEN 1
+                    WHEN 'UNDER_REVIEW' THEN 2
+                    WHEN 'RETURNED' THEN 3
+                    WHEN 'DRAFT' THEN 4
+                    ELSE 5
+                END,
+                c.display_name, s.name, a.updated_at DESC
+        """)
+        res = await self.db.execute(stmt, {"cids": class_ids})
+        assessments = []
+        for r in res.mappings().all():
+            item = dict(r)
+            item["id"] = str(item["id"])
+            item["class_section_id"] = str(item["class_section_id"])
+            item["subject_id"] = str(item["subject_id"])
+            item["term_id"] = str(item["term_id"]) if item["term_id"] else None
+            item["max_mark"] = float(item["max_mark"]) if item["max_mark"] is not None else 0.0
+            enrolled = int(item["enrolled_count"] or 0)
+            entered = int(item["marks_entered_count"] or 0)
+            item["enrolled_count"] = enrolled
+            item["marks_entered_count"] = entered
+            item["missing_marks_count"] = max(0, enrolled - entered)
+            assessments.append(item)
+
+        return {"classes": classes, "assessments": assessments}
+
+    async def _verify_class_teacher_access(self, class_id: uuid.UUID, uid: uuid.UUID, user_roles: List[str]):
+        if any(r in user_roles for r in ("ADMIN", "DEAN_STUDIES", "PRINCIPAL")):
+            return
+        stmt = text("""
+            SELECT 1
+            FROM acad.classes c
+            JOIN people.teachers t ON t.id = c.class_teacher_id
+            WHERE c.id = :cid AND t.user_id = :uid
+        """)
+        res = await self.db.execute(stmt, {"cid": class_id, "uid": uid})
+        if not res.first():
+            raise ForbiddenError("Only the assigned Class Teacher for this class can review and approve its marks")
+
+    async def class_teacher_approve(
+        self,
+        assessment_id: uuid.UUID,
+        user_id: str,
+        user_roles: List[str],
+        comment: Optional[str] = None,
+    ) -> Dict:
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        current = await self._get_assessment(assessment_id)
+        if current["state"] != "SUBMITTED":
+            raise ConflictError(
+                f"Assessment must be in 'SUBMITTED' state for Class Teacher approval (currently '{current['state']}')"
+            )
+
+        await self._verify_class_teacher_access(current["class_section_id"], uid, user_roles)
+
+        # Ensure all active enrolled students have marks (or are marked absent)
+        missing_stmt = text("""
+            SELECT st.id, st.full_name, st.admission_no
+            FROM people.enrollments e
+            JOIN people.students st ON st.id = e.student_id
+            LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
+            WHERE e.class_id = :cid
+              AND e.status = 'ACTIVE'
+              AND (m.id IS NULL OR (m.is_absent = false AND m.raw_mark IS NULL))
+            ORDER BY st.full_name
+        """)
+        missing_res = await self.db.execute(
+            missing_stmt,
+            {"aid": assessment_id, "cid": current["class_section_id"]},
+        )
+        missing = [dict(r) for r in missing_res.mappings().all()]
+        if missing:
+            preview = ", ".join(m["full_name"] for m in missing[:5])
+            extra = f" and {len(missing) - 5} more" if len(missing) > 5 else ""
+            raise ConflictError(
+                f"Cannot approve: {len(missing)} student(s) are missing marks ({preview}{extra}). Return to teacher or complete marks first."
+            )
+
+        res = await self.db.execute(
+            text("""
+                UPDATE assess.assessments
+                SET state = 'UNDER_REVIEW', updated_at = NOW()
+                WHERE id = :id
+                RETURNING id, name, state, row_version
+            """),
+            {"id": assessment_id},
+        )
+        row = res.mappings().one()
+
+        note = comment or "Class Teacher verified all students have marks; forwarded to DOS for final check"
+        await self._record_approval(assessment_id, "SUBMITTED", "UNDER_REVIEW", uid, note)
+        await log_audit_event(
+            self.db,
+            user_id=uid,
+            action="WORKFLOW_ASSESSMENT_CLASS_TEACHER_APPROVED",
+            resource_type="assess.assessments",
+            resource_id=str(assessment_id),
+            payload_before={"state": "SUBMITTED"},
+            payload_after={"state": "UNDER_REVIEW", "comment": note},
+        )
+        await self.db.commit()
+        return dict(row)
+
+    async def class_teacher_return(
+        self,
+        assessment_id: uuid.UUID,
+        user_id: str,
+        user_roles: List[str],
+        comment: str,
+    ) -> Dict:
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        current = await self._get_assessment(assessment_id)
+        if current["state"] not in ("SUBMITTED", "UNDER_REVIEW"):
+            raise ConflictError(
+                f"Cannot return assessment in '{current['state']}' state"
+            )
+
+        await self._verify_class_teacher_access(current["class_section_id"], uid, user_roles)
+
+        res = await self.db.execute(
+            text("""
+                UPDATE assess.assessments
+                SET state = 'RETURNED', updated_at = NOW()
+                WHERE id = :id
+                RETURNING id, name, state, row_version
+            """),
+            {"id": assessment_id},
+        )
+        row = res.mappings().one()
+
+        await self._record_approval(assessment_id, current["state"], "RETURNED", uid, comment)
+        await log_audit_event(
+            self.db,
+            user_id=uid,
+            action="WORKFLOW_ASSESSMENT_CLASS_TEACHER_RETURNED",
+            resource_type="assess.assessments",
+            resource_id=str(assessment_id),
+            payload_before={"state": current["state"]},
+            payload_after={"state": "RETURNED", "comment": comment},
+        )
+        await self.db.commit()
+        return dict(row)

@@ -108,3 +108,44 @@ async def get_assessment_history(
 ):
     service = WorkflowService(db)
     return await service.get_history(id)
+
+@router.get("/class-teacher/assessments", response_model=Dict[str, Any])
+async def get_class_teacher_assessments(
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.get_class_teacher_assessments(uid, roles)
+
+@router.post("/assessments/{id}/class-teacher-approve", response_model=Dict[str, Any])
+async def class_teacher_approve_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest = WorkflowActionRequest(),
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.class_teacher_approve(
+        assessment_id=id,
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment,
+    )
+
+@router.post("/assessments/{id}/class-teacher-return", response_model=Dict[str, Any])
+async def class_teacher_return_assessment(
+    id: uuid.UUID,
+    body: WorkflowActionRequest,
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.class_teacher_return(
+        assessment_id=id,
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment or "Returned by Class Teacher for missing/incomplete marks",
+    )

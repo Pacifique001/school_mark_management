@@ -44,6 +44,24 @@ interface ClassStudentItem {
   status: string;
 }
 
+interface ClassTeacherAssessment {
+  id: string;
+  class_section_id: string;
+  class_code: string;
+  class_name: string;
+  subject_code: string;
+  subject_name: string | null;
+  term_name: string | null;
+  assessment_name: string;
+  category: string;
+  max_mark: number;
+  state: string;
+  teacher_name: string | null;
+  enrolled_count: number;
+  marks_entered_count: number;
+  missing_marks_count: number;
+}
+
 interface DeanMetrics {
   classes_monitored: number;
   assessments_pending_verification: number;
@@ -79,6 +97,12 @@ export const DashboardPage: React.FC = () => {
 
   const [deanMetrics, setDeanMetrics] = useState<DeanMetrics | null>(null);
   const [principalMetrics, setPrincipalMetrics] = useState<PrincipalMetrics | null>(null);
+
+  // Class Teacher Marks Review state
+  const [ctClasses, setCtClasses] = useState<{ id: string; code: string; name: string }[]>([]);
+  const [ctAssessments, setCtAssessments] = useState<ClassTeacherAssessment[]>([]);
+  const [ctActionMsg, setCtActionMsg] = useState<string | null>(null);
+  const [ctBusyId, setCtBusyId] = useState<string | null>(null);
 
   // Assign Class Teacher Modal (DOS, Principal, Admin)
   const [isClassTeacherModalOpen, setIsClassTeacherModalOpen] = useState(false);
@@ -438,11 +462,26 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const loadClassTeacherReview = () => {
+    apiRequest<{ classes: { id: string; code: string; name: string }[]; assessments: ClassTeacherAssessment[] }>(
+      '/workflow/class-teacher/assessments'
+    )
+      .then((res) => {
+        setCtClasses(res.classes || []);
+        setCtAssessments(res.assessments || []);
+      })
+      .catch(() => {
+        setCtClasses([]);
+        setCtAssessments([]);
+      });
+  };
+
   useEffect(() => {
     if (isTeacher) {
       apiRequest<MyAssignment[]>('/assignments/my')
         .then(setMyAssignments)
         .catch(() => setMyAssignments([]));
+      loadClassTeacherReview();
     } else if (isDean) {
       apiRequest<DeanMetrics>('/analytics/dean')
         .then(setDeanMetrics)
@@ -453,6 +492,42 @@ export const DashboardPage: React.FC = () => {
         .catch(() => setPrincipalMetrics(null));
     }
   }, [isTeacher, isDean, isAdmin, isPrincipal]);
+
+  const handleClassTeacherApprove = async (assessmentId: string) => {
+    setCtBusyId(assessmentId);
+    setCtActionMsg(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/class-teacher-approve`, {
+        method: 'POST',
+        body: JSON.stringify({ comment: 'Approved by Class Teacher; all student marks verified.' }),
+      });
+      setCtActionMsg('Assessment approved and forwarded to DOS for final check.');
+      loadClassTeacherReview();
+    } catch (err: any) {
+      setCtActionMsg(err.message || 'Failed to approve assessment.');
+    } finally {
+      setCtBusyId(null);
+    }
+  };
+
+  const handleClassTeacherReturn = async (assessmentId: string) => {
+    const reason = window.prompt('Enter reason for returning marks to the subject teacher:', 'Missing or incomplete student marks');
+    if (reason === null) return;
+    setCtBusyId(assessmentId);
+    setCtActionMsg(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/class-teacher-return`, {
+        method: 'POST',
+        body: JSON.stringify({ comment: reason.trim() || 'Returned by Class Teacher for revision' }),
+      });
+      setCtActionMsg('Assessment returned to subject teacher for revision.');
+      loadClassTeacherReview();
+    } catch (err: any) {
+      setCtActionMsg(err.message || 'Failed to return assessment.');
+    } finally {
+      setCtBusyId(null);
+    }
+  };
 
   const handleViewClassStudents = async (a: MyAssignment) => {
     setSelectedClassForStudents({ className: a.class_name, subjectCode: a.subject_code });
@@ -769,6 +844,125 @@ export const DashboardPage: React.FC = () => {
                           <td className="py-2 px-3 font-semibold text-slate-800">{st.full_name}</td>
                           <td className="py-2 px-3 text-center">{st.gender || '—'}</td>
                           <td className="py-2 px-3">{st.status}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {ctClasses.length > 0 && (
+            <div className="bg-white p-6 rounded-xl border border-emerald-200 shadow-xs mb-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <div>
+                  <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-700" />
+                    <span>Class Teacher Marks Approval ({ctClasses.map((c) => c.code).join(', ')})</span>
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Verify that all enrolled students have marks before forwarding subject assessments to the DOS for final check & report publishing.
+                  </p>
+                </div>
+                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                  {ctAssessments.filter((a) => a.state === 'SUBMITTED').length} Pending Review
+                </span>
+              </div>
+
+              {ctActionMsg && (
+                <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
+                  {ctActionMsg}
+                </div>
+              )}
+
+              {ctAssessments.length === 0 ? (
+                <div className="text-center py-6 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                  No subject assessments recorded yet for your class.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                        <th className="py-2.5 px-3">Class</th>
+                        <th className="py-2.5 px-3">Subject</th>
+                        <th className="py-2.5 px-3">Assessment</th>
+                        <th className="py-2.5 px-3">Teacher</th>
+                        <th className="py-2.5 px-3 text-center">Completeness</th>
+                        <th className="py-2.5 px-3 text-center">Status</th>
+                        <th className="py-2.5 px-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {ctAssessments.map((a) => (
+                        <tr key={a.id} className="hover:bg-slate-50">
+                          <td className="py-2.5 px-3 font-semibold text-slate-800">{a.class_code}</td>
+                          <td className="py-2.5 px-3">
+                            <div className="font-semibold text-slate-800">{a.subject_code}</div>
+                            {a.subject_name && <div className="text-[11px] text-slate-500">{a.subject_name}</div>}
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-700">
+                            {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
+                          </td>
+                          <td className="py-2.5 px-3 text-slate-600">{a.teacher_name || '—'}</td>
+                          <td className="py-2.5 px-3 text-center">
+                            {a.missing_marks_count > 0 ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-semibold">
+                                {a.marks_entered_count}/{a.enrolled_count} ({a.missing_marks_count} missing)
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">
+                                {a.marks_entered_count}/{a.enrolled_count} Complete
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 px-3 text-center">
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
+                                a.state === 'SUBMITTED'
+                                  ? 'bg-blue-100 text-blue-800'
+                                  : a.state === 'UNDER_REVIEW'
+                                  ? 'bg-purple-100 text-purple-800'
+                                  : a.state === 'VERIFIED' || a.state === 'APPROVED' || a.state === 'PUBLISHED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : a.state === 'RETURNED'
+                                  ? 'bg-red-100 text-red-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {a.state === 'UNDER_REVIEW' ? 'SENT TO DOS' : a.state}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-3 text-right">
+                            {a.state === 'SUBMITTED' ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={ctBusyId === a.id || a.missing_marks_count > 0}
+                                  title={
+                                    a.missing_marks_count > 0
+                                      ? 'All students must have marks before approving to DOS'
+                                      : 'Approve & forward to DOS'
+                                  }
+                                  onClick={() => handleClassTeacherApprove(a.id)}
+                                  className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold disabled:opacity-40"
+                                >
+                                  Approve & Send to DOS
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={ctBusyId === a.id}
+                                  onClick={() => handleClassTeacherReturn(a.id)}
+                                  className="px-2.5 py-1 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-semibold"
+                                >
+                                  Return
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-slate-400">—</span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>

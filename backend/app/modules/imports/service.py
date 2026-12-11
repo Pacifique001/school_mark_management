@@ -1,5 +1,6 @@
 import csv
 import io
+from html.parser import HTMLParser
 from datetime import date, datetime
 from typing import Dict, List, Optional
 import uuid
@@ -170,6 +171,49 @@ class ImportService:
                     continue
                 row_dict = {headers[i]: str(r[i]).strip() if r[i] is not None else "" for i in range(min(len(headers), len(r)))}
                 rows_data.append(row_dict)
+        elif b"<table" in content.lower() or b"<tr" in content.lower():
+            class _TableParser(HTMLParser):
+                def __init__(self):
+                    super().__init__()
+                    self.rows: List[List[str]] = []
+                    self._cur_row: Optional[List[str]] = None
+                    self._cur_cell: Optional[List[str]] = None
+
+                def handle_starttag(self, tag, attrs):
+                    t = tag.lower()
+                    if t == "tr":
+                        self._cur_row = []
+                    elif t in ("td", "th") and self._cur_row is not None:
+                        self._cur_cell = []
+
+                def handle_data(self, data):
+                    if self._cur_cell is not None:
+                        self._cur_cell.append(data)
+
+                def handle_endtag(self, tag):
+                    t = tag.lower()
+                    if t in ("td", "th") and self._cur_cell is not None and self._cur_row is not None:
+                        self._cur_row.append("".join(self._cur_cell).strip())
+                        self._cur_cell = None
+                    elif t == "tr" and self._cur_row is not None:
+                        if any(self._cur_row):
+                            self.rows.append(self._cur_row)
+                        self._cur_row = None
+
+            parser = _TableParser()
+            parser.feed(content.decode("utf-8-sig", errors="replace"))
+            if parser.rows:
+                header_idx = 0
+                for i, r in enumerate(parser.rows):
+                    norm = [c.strip().lower().replace(" ", "").replace("_", "") for c in r]
+                    if any(k in norm for k in ("studentcode", "admissionno", "admissionnumber", "names", "fullname")):
+                        header_idx = i
+                        break
+                headers = [h.strip().lower().replace(" ", "").replace("_", "") for h in parser.rows[header_idx]]
+                for r in parser.rows[header_idx + 1:]:
+                    row_dict = {headers[i]: r[i].strip() for i in range(min(len(headers), len(r)))}
+                    if any(row_dict.values()):
+                        rows_data.append(row_dict)
         else:
             text_data = content.decode("utf-8-sig", errors="replace")
             reader = csv.DictReader(io.StringIO(text_data))
@@ -181,11 +225,25 @@ class ImportService:
         created = 0
         existing = 0
         enrolled = 0
+        seen_keys = set()
         errors: List[str] = []
 
         for idx, r in enumerate(rows_data, start=2):
-            adm = r.get("admissionno") or r.get("admissionnumber") or r.get("registrationnumber") or r.get("regno") or ""
-            full_name = r.get("fullname") or r.get("studentname") or r.get("name") or ""
+            adm = (
+                r.get("admissionno")
+                or r.get("admissionnumber")
+                or r.get("registrationnumber")
+                or r.get("regno")
+                or r.get("studentcode")
+                or ""
+            ).strip()
+            full_name = (
+                r.get("fullname")
+                or r.get("studentname")
+                or r.get("names")
+                or r.get("name")
+                or ""
+            ).strip()
             if not full_name:
                 fn = r.get("firstname") or r.get("givennames") or ""
                 ln = r.get("lastname") or r.get("surname") or ""
@@ -197,14 +255,20 @@ class ImportService:
             g_phone = r.get("guardianphone") or r.get("parentphone") or ""
 
             if not adm:
-                errors.append(f"Row {idx}: AdmissionNo is required")
+                errors.append(f"Row {idx}: AdmissionNo / Student Code is required")
                 continue
             if not full_name:
                 errors.append(f"Row {idx} ({adm}): FullName is required")
                 continue
-            if gender not in ("M", "F"):
-                errors.append(f"Row {idx} ({adm}): Gender must be M or F (got '{gender}')")
+            if gender and gender not in ("M", "F"):
+                gender = ""
+
+            dedup_key = (adm.lower(), full_name.lower())
+            if adm.lower() in seen_keys or full_name.lower() in seen_keys or dedup_key in seen_keys:
                 continue
+            seen_keys.add(adm.lower())
+            seen_keys.add(full_name.lower())
+            seen_keys.add(dedup_key)
 
             dob_val: Optional[date] = None
             if dob_str:
@@ -216,8 +280,8 @@ class ImportService:
                         continue
 
             s_res = await self.db.execute(
-                text("SELECT id FROM people.students WHERE admission_no = :adm"),
-                {"adm": adm},
+                text("SELECT id FROM people.students WHERE admission_no = :adm OR LOWER(full_name) = LOWER(:fn) LIMIT 1"),
+                {"adm": adm, "fn": full_name},
             )
             s_id = s_res.scalar()
             if s_id:
@@ -243,7 +307,7 @@ class ImportService:
                         "fn": full_name,
                         "sur": surname,
                         "giv": given,
-                        "gen": gender,
+                        "gen": gender or None,
                         "dob": dob_val,
                         "ph": phone or None,
                     },
@@ -261,10 +325,11 @@ class ImportService:
 
             if class_id:
                 enr_res = await self.db.execute(
-                    text("SELECT id FROM people.enrollments WHERE student_id = :sid AND class_id = :cid"),
+                    text("SELECT id, status FROM people.enrollments WHERE student_id = :sid AND class_id = :cid"),
                     {"sid": s_id, "cid": class_id},
                 )
-                if not enr_res.first():
+                enr_row = enr_res.mappings().first()
+                if not enr_row:
                     await self.db.execute(
                         text("UPDATE people.enrollments SET status = 'PROMOTED', left_on = CURRENT_DATE WHERE student_id = :sid AND status = 'ACTIVE'"),
                         {"sid": s_id},
@@ -275,6 +340,16 @@ class ImportService:
                             VALUES (gen_random_uuid(), :sid, :cid, 'ACTIVE', CURRENT_DATE)
                         """),
                         {"sid": s_id, "cid": class_id},
+                    )
+                    enrolled += 1
+                elif enr_row["status"] != "ACTIVE":
+                    await self.db.execute(
+                        text("UPDATE people.enrollments SET status = 'PROMOTED', left_on = CURRENT_DATE WHERE student_id = :sid AND status = 'ACTIVE'"),
+                        {"sid": s_id},
+                    )
+                    await self.db.execute(
+                        text("UPDATE people.enrollments SET status = 'ACTIVE', left_on = NULL WHERE id = :eid"),
+                        {"eid": enr_row["id"]},
                     )
                     enrolled += 1
 
@@ -293,5 +368,7 @@ class ImportService:
             "created_students": created,
             "existing_students": existing,
             "enrolled_students": enrolled,
+            "created": created,
+            "enrolled": enrolled,
             "errors": errors,
         }
