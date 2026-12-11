@@ -457,3 +457,105 @@ class StudentService:
             "class_name": c_row["display_name"],
             "message": f"{s_row['full_name']} is now enrolled in {c_row['display_name']}.",
         }
+
+    async def remove_all_from_class(self, class_id: int, author_id: Optional[str] = None) -> Dict:
+        c_row = (
+            await self.db.execute(
+                text("SELECT id, display_name FROM acad.classes WHERE id = :cid"),
+                {"cid": class_id},
+            )
+        ).mappings().first()
+        if not c_row:
+            raise NotFoundError(f"Class '{class_id}' not found")
+
+        res = await self.db.execute(
+            text("""
+                UPDATE people.enrollments
+                SET status = 'WITHDRAWN', left_on = CURRENT_DATE
+                WHERE class_id = :cid AND status = 'ACTIVE'
+                RETURNING student_id
+            """),
+            {"cid": class_id},
+        )
+        removed_ids = [str(r["student_id"]) for r in res.mappings().all()]
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="CLASS_ALL_STUDENTS_REMOVED",
+                resource_type="people.enrollments",
+                resource_id=str(class_id),
+                payload_after={"class_name": c_row["display_name"], "removed_count": len(removed_ids)},
+            )
+        await self.db.commit()
+        return {
+            "class_id": class_id,
+            "class_name": c_row["display_name"],
+            "removed_count": len(removed_ids),
+            "message": f"Removed {len(removed_ids)} student(s) from {c_row['display_name']}.",
+        }
+
+    async def list_withdrawn_for_class(self, class_id: int) -> List[Dict]:
+        rows = (
+            await self.db.execute(
+                text("""
+                    SELECT s.id::text AS id, s.admission_no, s.full_name
+                    FROM people.enrollments e
+                    JOIN people.students s ON s.id = e.student_id
+                    WHERE e.class_id = :cid AND e.status = 'WITHDRAWN'
+                    ORDER BY s.full_name ASC
+                """),
+                {"cid": class_id},
+            )
+        ).mappings().all()
+        return [dict(r) for r in rows]
+
+    async def bulk_enroll_in_class(
+        self,
+        class_id: int,
+        student_ids: Optional[List[uuid.UUID]] = None,
+        re_enroll_withdrawn: bool = False,
+        author_id: Optional[str] = None,
+    ) -> Dict:
+        c_row = (
+            await self.db.execute(
+                text("SELECT id, display_name FROM acad.classes WHERE id = :cid"),
+                {"cid": class_id},
+            )
+        ).mappings().first()
+        if not c_row:
+            raise NotFoundError(f"Class '{class_id}' not found")
+
+        count = 0
+        if re_enroll_withdrawn:
+            res = await self.db.execute(
+                text("""
+                    UPDATE people.enrollments
+                    SET status = 'ACTIVE', left_on = NULL
+                    WHERE class_id = :cid AND status = 'WITHDRAWN'
+                    RETURNING student_id
+                """),
+                {"cid": class_id},
+            )
+            count = len(res.fetchall())
+        elif student_ids:
+            for sid in student_ids:
+                await self.transfer_student_class(sid, class_id, author_id=None)
+                count += 1
+
+        if author_id:
+            await log_audit_event(
+                self.db,
+                user_id=uuid.UUID(author_id) if isinstance(author_id, str) else author_id,
+                action="CLASS_BULK_ENROLLED",
+                resource_type="people.enrollments",
+                resource_id=str(class_id),
+                payload_after={"class_name": c_row["display_name"], "enrolled_count": count},
+            )
+        await self.db.commit()
+        return {
+            "class_id": class_id,
+            "class_name": c_row["display_name"],
+            "enrolled_count": count,
+            "message": f"Enrolled {count} student(s) into {c_row['display_name']}.",
+        }

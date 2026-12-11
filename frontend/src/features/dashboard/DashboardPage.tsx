@@ -99,9 +99,11 @@ export const DashboardPage: React.FC = () => {
   const [isClassStudentsModalOpen, setIsClassStudentsModalOpen] = useState(false);
   const [manageClassId, setManageClassId] = useState<number>(0);
   const [manageClassStudents, setManageClassStudents] = useState<{ id: string; admission_no: string | null; full_name: string }[]>([]);
+  const [withdrawnClassStudents, setWithdrawnClassStudents] = useState<{ id: string; admission_no: string | null; full_name: string }[]>([]);
   const [studentPoolSearch, setStudentPoolSearch] = useState('');
   const [studentPoolResults, setStudentPoolResults] = useState<{ id: string; admission_no: string | null; full_name: string; current_class?: string | null; class_id?: number | null }[]>([]);
   const [classStudentsMsg, setClassStudentsMsg] = useState<string | null>(null);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Manage Subject Assignments Modal (DOS, Principal, Admin)
   const [isSubjectAssignModalOpen, setIsSubjectAssignModalOpen] = useState(false);
@@ -116,10 +118,77 @@ export const DashboardPage: React.FC = () => {
   const loadClassStudentsForManage = async (cid: number) => {
     if (!cid) return;
     try {
-      const res = await apiRequest<{ items: { id: string; admission_no: string | null; full_name: string }[] }>(`/students?class_id=${cid}&page_size=200`);
+      const [res, wRes] = await Promise.all([
+        apiRequest<{ items: { id: string; admission_no: string | null; full_name: string }[] }>(`/students?class_id=${cid}&page_size=200`),
+        apiRequest<{ id: string; admission_no: string | null; full_name: string }[]>(`/students/classes/${cid}/withdrawn`),
+      ]);
       setManageClassStudents(res.items || []);
+      setWithdrawnClassStudents(wRes || []);
     } catch {
       setManageClassStudents([]);
+      setWithdrawnClassStudents([]);
+    }
+  };
+
+  const handleRemoveAllFromClass = async () => {
+    if (!manageClassId) return;
+    const clsName = allClasses.find((c) => c.id === manageClassId)?.display_name || 'this class';
+    if (!window.confirm(`Remove ALL ${manageClassStudents.length} active students from ${clsName}? You can re-enroll them anytime.`)) {
+      return;
+    }
+    setBulkBusy(true);
+    setClassStudentsMsg(null);
+    try {
+      const res = await apiRequest<{ message: string }>(`/students/classes/${manageClassId}/remove-all`, {
+        method: 'POST',
+      });
+      setClassStudentsMsg(res.message);
+      await loadClassStudentsForManage(manageClassId);
+      await searchAllStudentsForMove(studentPoolSearch);
+    } catch (err: any) {
+      setClassStudentsMsg(err.message || 'Failed to remove students from class.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleReEnrollAllWithdrawn = async () => {
+    if (!manageClassId) return;
+    setBulkBusy(true);
+    setClassStudentsMsg(null);
+    try {
+      const res = await apiRequest<{ message: string }>(`/students/classes/${manageClassId}/bulk-enroll`, {
+        method: 'POST',
+        body: JSON.stringify({ re_enroll_withdrawn: true }),
+      });
+      setClassStudentsMsg(res.message);
+      await loadClassStudentsForManage(manageClassId);
+      await searchAllStudentsForMove(studentPoolSearch);
+    } catch (err: any) {
+      setClassStudentsMsg(err.message || 'Failed to re-enroll students.');
+    } finally {
+      setBulkBusy(false);
+    }
+  };
+
+  const handleBulkEnrollShown = async () => {
+    if (!manageClassId) return;
+    const toEnroll = studentPoolResults.filter((s) => s.class_id !== manageClassId).map((s) => s.id);
+    if (toEnroll.length === 0) return;
+    setBulkBusy(true);
+    setClassStudentsMsg(null);
+    try {
+      const res = await apiRequest<{ message: string }>(`/students/classes/${manageClassId}/bulk-enroll`, {
+        method: 'POST',
+        body: JSON.stringify({ student_ids: toEnroll }),
+      });
+      setClassStudentsMsg(res.message);
+      await loadClassStudentsForManage(manageClassId);
+      await searchAllStudentsForMove(studentPoolSearch);
+    } catch (err: any) {
+      setClassStudentsMsg(err.message || 'Failed to bulk enroll students.');
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -357,7 +426,7 @@ export const DashboardPage: React.FC = () => {
     : 'Academic Portal';
 
   return (
-    <div>
+    <div className="text-base [&_h2]:text-lg [&_.text-xs]:text-sm [&_.text-sm]:text-base [&_.text-2xl]:text-3xl">
       <PageHeader
         title={`Welcome, ${user?.full_name || 'Academic Staff'}`}
         description={`${roleBadgeLabel} • TTC SAVE (221311) • Academic Year 2026/2027`}
@@ -1074,12 +1143,30 @@ export const DashboardPage: React.FC = () => {
                     setManageClassId(cid);
                     loadClassStudentsForManage(cid);
                   }}
-                  className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg mb-3 bg-white"
+                  className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg mb-2 bg-white"
                 >
                   {allClasses.map((c) => (
                     <option key={c.id} value={c.id}>{c.display_name}</option>
                   ))}
                 </select>
+                <div className="flex flex-wrap gap-2 mb-3">
+                  <button
+                    type="button"
+                    onClick={handleRemoveAllFromClass}
+                    disabled={bulkBusy || manageClassStudents.length === 0}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    Remove All ({manageClassStudents.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleReEnrollAllWithdrawn}
+                    disabled={bulkBusy || withdrawnClassStudents.length === 0}
+                    className="flex-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    Re-enroll Removed ({withdrawnClassStudents.length})
+                  </button>
+                </div>
                 <div className="overflow-y-auto space-y-1.5 flex-1">
                   {manageClassStudents.map((st) => (
                     <div key={st.id} className="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-50 border border-slate-200 text-xs">
@@ -1106,9 +1193,19 @@ export const DashboardPage: React.FC = () => {
 
               {/* Right: Search Any Existing Student to Add/Move into Target Class */}
               <div className="border border-slate-200 rounded-xl p-3 flex flex-col max-h-[60vh]">
-                <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">
-                  Search Existing Students Across School
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block text-xs font-semibold text-slate-500 uppercase">
+                    Search Existing Students Across School
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleBulkEnrollShown}
+                    disabled={bulkBusy || studentPoolResults.filter((s) => s.class_id !== manageClassId).length === 0}
+                    className="px-2.5 py-1 rounded bg-emerald-700 hover:bg-emerald-800 disabled:opacity-40 text-white text-xs font-semibold"
+                  >
+                    Enroll All Shown
+                  </button>
+                </div>
                 <input
                   type="text"
                   value={studentPoolSearch}
