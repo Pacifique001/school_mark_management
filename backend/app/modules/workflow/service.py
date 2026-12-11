@@ -380,3 +380,173 @@ class WorkflowService:
         )
         await self.db.commit()
         return dict(row)
+
+    async def get_dos_assessments(self, class_id: Optional[int] = None) -> Dict:
+        cls_res = await self.db.execute(
+            text("""
+                SELECT c.id, c.display_name, c.level_id,
+                       u.full_name AS class_teacher_name
+                FROM acad.classes c
+                LEFT JOIN people.teachers t ON t.id = c.class_teacher_id
+                LEFT JOIN iam.users u ON u.id = t.user_id
+                ORDER BY c.level_id, c.display_name
+            """)
+        )
+        classes = [
+            {
+                "id": int(r["id"]),
+                "display_name": r["display_name"],
+                "class_teacher_name": r["class_teacher_name"],
+            }
+            for r in cls_res.mappings().all()
+        ]
+
+        where_clause = "WHERE a.class_section_id = :cid" if class_id is not None else ""
+        params = {"cid": class_id} if class_id is not None else {}
+
+        stmt = text(f"""
+            SELECT a.id, a.class_section_id, c.display_name AS class_name,
+                   a.subject_id, s.code AS subject_code, s.name AS subject_name,
+                   a.term_id, t.name AS term_name,
+                   a.name AS assessment_name, a.category, a.max_mark, a.state, a.updated_at,
+                   u.full_name AS teacher_name,
+                   ctu.full_name AS class_teacher_name,
+                   (SELECT COUNT(*) FROM people.enrollments e
+                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE') AS enrolled_count,
+                   (SELECT COUNT(*) FROM people.enrollments e
+                    JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = a.id
+                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE'
+                      AND (m.is_absent = true OR m.raw_mark IS NOT NULL)) AS marks_entered_count
+            FROM assess.assessments a
+            JOIN acad.classes c ON c.id = a.class_section_id
+            JOIN acad.subjects s ON s.id = a.subject_id
+            LEFT JOIN acad.terms t ON t.id = a.term_id
+            LEFT JOIN iam.users u ON u.id = a.created_by
+            LEFT JOIN people.teachers ct ON ct.id = c.class_teacher_id
+            LEFT JOIN iam.users ctu ON ctu.id = ct.user_id
+            {where_clause}
+            ORDER BY
+                c.level_id, c.display_name,
+                CASE a.state
+                    WHEN 'UNDER_REVIEW' THEN 1
+                    WHEN 'SUBMITTED' THEN 2
+                    WHEN 'VERIFIED' THEN 3
+                    WHEN 'APPROVED' THEN 4
+                    WHEN 'PUBLISHED' THEN 5
+                    WHEN 'RETURNED' THEN 6
+                    ELSE 7
+                END,
+                s.code, a.updated_at DESC
+        """)
+        res = await self.db.execute(stmt, params)
+        assessments = []
+        for r in res.mappings().all():
+            item = dict(r)
+            item["id"] = str(item["id"])
+            item["class_section_id"] = int(item["class_section_id"])
+            item["subject_id"] = int(item["subject_id"])
+            item["term_id"] = int(item["term_id"]) if item["term_id"] is not None else None
+            item["max_mark"] = float(item["max_mark"]) if item["max_mark"] is not None else 0.0
+            enrolled = int(item["enrolled_count"] or 0)
+            entered = int(item["marks_entered_count"] or 0)
+            item["enrolled_count"] = enrolled
+            item["marks_entered_count"] = entered
+            item["missing_marks_count"] = max(0, enrolled - entered)
+            assessments.append(item)
+
+        return {"classes": classes, "assessments": assessments}
+
+    async def get_dos_assessment_marks(self, assessment_id: uuid.UUID) -> Dict:
+        a_res = await self.db.execute(
+            text("""
+                SELECT a.id, a.class_section_id, c.display_name AS class_name,
+                       s.code AS subject_code, s.name AS subject_name,
+                       a.name AS assessment_name, a.max_mark, a.state
+                FROM assess.assessments a
+                JOIN acad.classes c ON c.id = a.class_section_id
+                JOIN acad.subjects s ON s.id = a.subject_id
+                WHERE a.id = :aid
+            """),
+            {"aid": assessment_id},
+        )
+        a_row = a_res.mappings().first()
+        if not a_row:
+            raise NotFoundError(f"Assessment '{assessment_id}' not found")
+
+        m_res = await self.db.execute(
+            text("""
+                SELECT st.id AS student_id, st.admission_no, st.full_name,
+                       m.raw_mark, m.is_absent, m.comment
+                FROM people.enrollments e
+                JOIN people.students st ON st.id = e.student_id
+                LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
+                WHERE e.class_id = :cid AND e.status = 'ACTIVE'
+                ORDER BY st.full_name
+            """),
+            {"aid": assessment_id, "cid": a_row["class_section_id"]},
+        )
+        students = []
+        for r in m_res.mappings().all():
+            students.append({
+                "student_id": str(r["student_id"]),
+                "admission_no": r["admission_no"],
+                "full_name": r["full_name"],
+                "raw_mark": float(r["raw_mark"]) if r["raw_mark"] is not None else None,
+                "is_absent": bool(r["is_absent"]) if r["is_absent"] is not None else False,
+                "comment": r["comment"],
+            })
+
+        return {
+            "assessment": {
+                "id": str(a_row["id"]),
+                "class_name": a_row["class_name"],
+                "subject_code": a_row["subject_code"],
+                "subject_name": a_row["subject_name"],
+                "assessment_name": a_row["assessment_name"],
+                "max_mark": float(a_row["max_mark"]) if a_row["max_mark"] is not None else 0.0,
+                "state": a_row["state"],
+            },
+            "students": students,
+        }
+
+    async def dos_request_change(
+        self,
+        assessment_id: uuid.UUID,
+        user_id: str,
+        user_roles: List[str],
+        comment: str,
+    ) -> Dict:
+        if not any(r in user_roles for r in ("DEAN_STUDIES", "PRINCIPAL", "ADMIN")):
+            raise ForbiddenError("Only DOS, Principal, or Admin can request a mark change")
+
+        current = await self._get_assessment(assessment_id)
+        if current["state"] not in ("SUBMITTED", "UNDER_REVIEW", "VERIFIED", "APPROVED", "PUBLISHED"):
+            raise ConflictError(
+                f"Cannot request change for assessment in '{current['state']}' state"
+            )
+
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        new_version = current["row_version"] + 1
+        res = await self.db.execute(
+            text("""
+                UPDATE assess.assessments
+                SET state = 'RETURNED', row_version = :ver, updated_at = NOW()
+                WHERE id = :id
+                RETURNING id, name, state, row_version
+            """),
+            {"id": assessment_id, "ver": new_version},
+        )
+        row = res.mappings().one()
+
+        await self._record_approval(assessment_id, current["state"], "RETURNED", uid, f"CHANGE REQUEST / CLAIM: {comment}")
+        await log_audit_event(
+            self.db,
+            user_id=uid,
+            action="WORKFLOW_ASSESSMENT_CHANGE_REQUESTED",
+            resource_type="assess.assessments",
+            resource_id=str(assessment_id),
+            payload_before={"state": current["state"], "row_version": current["row_version"]},
+            payload_after={"state": "RETURNED", "row_version": new_version, "comment": comment},
+        )
+        await self.db.commit()
+        return dict(row)

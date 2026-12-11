@@ -149,3 +149,37 @@ async def class_teacher_return_assessment(
         user_roles=roles,
         comment=body.comment or "Returned by Class Teacher for missing/incomplete marks",
     )
+
+@router.get("/dos/assessments", response_model=Dict[str, Any])
+async def get_dos_assessments(
+    class_id: int | None = None,
+    current_user: Any = Depends(require_permission("assessments:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WorkflowService(db)
+    return await service.get_dos_assessments(class_id=class_id)
+
+@router.get("/dos/assessments/{id}/marks", response_model=Dict[str, Any])
+async def get_dos_assessment_marks(
+    id: uuid.UUID,
+    current_user: Any = Depends(require_permission("assessments:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    service = WorkflowService(db)
+    return await service.get_dos_assessment_marks(assessment_id=id)
+
+@router.post("/assessments/{id}/request-change", response_model=Dict[str, Any])
+async def dos_request_change(
+    id: uuid.UUID,
+    body: WorkflowActionRequest,
+    current_user: Any = Depends(require_permission("assessments:verify")),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.dos_request_change(
+        assessment_id=id,
+        user_id=uid,
+        user_roles=roles,
+        comment=body.comment or "Change requested by DOS due to student claim / discrepancy",
+    )

@@ -104,6 +104,14 @@ export const DashboardPage: React.FC = () => {
   const [ctActionMsg, setCtActionMsg] = useState<string | null>(null);
   const [ctBusyId, setCtBusyId] = useState<string | null>(null);
 
+  // DOS Class-by-Class Marks Review & Change Request state
+  const [dosClasses, setDosClasses] = useState<{ id: number; display_name: string; class_teacher_name: string | null }[]>([]);
+  const [dosSelectedClassId, setDosSelectedClassId] = useState<number>(0);
+  const [dosAssessments, setDosAssessments] = useState<any[]>([]);
+  const [dosMsg, setDosMsg] = useState<string | null>(null);
+  const [dosBusyId, setDosBusyId] = useState<string | null>(null);
+  const [dosMarksModal, setDosMarksModal] = useState<{ assessment: any; students: any[] } | null>(null);
+
   // Assign Class Teacher Modal (DOS, Principal, Admin)
   const [isClassTeacherModalOpen, setIsClassTeacherModalOpen] = useState(false);
   const [allClasses, setAllClasses] = useState<{ id: number; display_name: string; class_teacher_id: string | null }[]>([]);
@@ -320,16 +328,17 @@ export const DashboardPage: React.FC = () => {
       const [clsList, subjList, tRes, aList] = await Promise.all([
         apiRequest<{ id: number; display_name: string; class_teacher_id: string | null }[]>('/classes'),
         apiRequest<{ id: number; code: string; name: string | null }[]>('/subjects'),
-        apiRequest<{ items: { id: string; full_name: string; staff_code: string | null }[] }>('/teachers?page_size=200'),
+        apiRequest<any>('/teachers?page_size=200'),
         apiRequest<any[]>('/assignments'),
       ]);
+      const teachersList = Array.isArray(tRes) ? tRes : tRes?.items || [];
       setAllClasses(clsList);
       setAllSubjects(subjList);
-      setAllTeachers(tRes.items || []);
+      setAllTeachers(teachersList);
       setAllAssignments(aList || []);
       if (clsList.length > 0 && !assignClassId) setAssignClassId(clsList[0].id);
       if (subjList.length > 0 && !assignSubjectId) setAssignSubjectId(subjList[0].id);
-      if ((tRes.items || []).length > 0 && !assignTeacherId) setAssignTeacherId(tRes.items[0].id);
+      if (teachersList.length > 0 && !assignTeacherId) setAssignTeacherId(teachersList[0].id);
     } catch {
       setAssignMsg('Failed to load subject assignments.');
     }
@@ -390,10 +399,11 @@ export const DashboardPage: React.FC = () => {
     try {
       const [clsList, tRes] = await Promise.all([
         apiRequest<{ id: number; display_name: string; class_teacher_id: string | null }[]>('/classes'),
-        apiRequest<{ items: { id: string; full_name: string; staff_code: string | null }[] }>('/teachers?page_size=200'),
+        apiRequest<any>('/teachers?page_size=200'),
       ]);
+      const teachersList = Array.isArray(tRes) ? tRes : tRes?.items || [];
       setAllClasses(clsList);
-      setAllTeachers(tRes.items || []);
+      setAllTeachers(teachersList);
     } catch {
       setClassTeacherMsg('Failed to load classes or teachers.');
     }
@@ -476,6 +486,28 @@ export const DashboardPage: React.FC = () => {
       });
   };
 
+  const loadDosAssessments = (classId?: number) => {
+    const qs = classId ? `?class_id=${classId}` : '';
+    apiRequest<{ classes: { id: number; display_name: string; class_teacher_name: string | null }[]; assessments: any[] }>(
+      `/workflow/dos/assessments${qs}`
+    )
+      .then((res) => {
+        const cls = res.classes || [];
+        setDosClasses(cls);
+        if (!classId && cls.length > 0) {
+          const firstWithPending = (res.assessments || []).find((a) => a.state === 'UNDER_REVIEW' || a.state === 'SUBMITTED');
+          const defaultCid = firstWithPending ? firstWithPending.class_section_id : cls[0].id;
+          setDosSelectedClassId(defaultCid);
+          setDosAssessments((res.assessments || []).filter((a) => a.class_section_id === defaultCid));
+        } else {
+          setDosAssessments(res.assessments || []);
+        }
+      })
+      .catch(() => {
+        setDosAssessments([]);
+      });
+  };
+
   useEffect(() => {
     if (isTeacher) {
       apiRequest<MyAssignment[]>('/assignments/my')
@@ -486,12 +518,66 @@ export const DashboardPage: React.FC = () => {
       apiRequest<DeanMetrics>('/analytics/dean')
         .then(setDeanMetrics)
         .catch(() => setDeanMetrics(null));
+      loadDosAssessments();
     } else if (isAdmin || isPrincipal) {
       apiRequest<PrincipalMetrics>('/analytics/principal')
         .then(setPrincipalMetrics)
         .catch(() => setPrincipalMetrics(null));
+      loadDosAssessments();
     }
   }, [isTeacher, isDean, isAdmin, isPrincipal]);
+
+  const handleDosViewMarks = async (assessmentId: string) => {
+    setDosBusyId(assessmentId);
+    setDosMsg(null);
+    try {
+      const res = await apiRequest<{ assessment: any; students: any[] }>(`/workflow/dos/assessments/${assessmentId}/marks`);
+      setDosMarksModal(res);
+    } catch (err: any) {
+      setDosMsg(err.message || 'Failed to load student marks.');
+    } finally {
+      setDosBusyId(null);
+    }
+  };
+
+  const handleDosVerify = async (assessmentId: string) => {
+    setDosBusyId(assessmentId);
+    setDosMsg(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/verify`, {
+        method: 'POST',
+        body: JSON.stringify({ comment: 'Verified by DOS' }),
+      });
+      setDosMsg('Assessment verified successfully.');
+      loadDosAssessments(dosSelectedClassId || undefined);
+    } catch (err: any) {
+      setDosMsg(err.message || 'Failed to verify assessment.');
+    } finally {
+      setDosBusyId(null);
+    }
+  };
+
+  const handleDosRequestChange = async (assessmentId: string) => {
+    const reason = window.prompt(
+      'Enter the student claim or reason for requesting a mark change:',
+      'Student claim / mark discrepancy — please review and update'
+    );
+    if (reason === null) return;
+    setDosBusyId(assessmentId);
+    setDosMsg(null);
+    try {
+      await apiRequest(`/workflow/assessments/${assessmentId}/request-change`, {
+        method: 'POST',
+        body: JSON.stringify({ comment: reason.trim() || 'Change requested by DOS due to student claim' }),
+      });
+      setDosMsg('Change request sent to teacher (assessment returned for update).');
+      loadDosAssessments(dosSelectedClassId || undefined);
+    } catch (err: any) {
+      setDosMsg(err.message || 'Failed to request mark change.');
+    } finally {
+      setDosBusyId(null);
+    }
+  };
 
   const handleClassTeacherApprove = async (assessmentId: string) => {
     setCtBusyId(assessmentId);
@@ -1131,6 +1217,197 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-emerald-600" />
               </Link>
+            </div>
+          </div>
+
+          {/* DOS / PRINCIPAL / ADMIN: Class-by-Class Marks Review & Change Request (Student Claim) */}
+          <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-emerald-200 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+              <div>
+                <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+                  <ClipboardCheck className="w-5 h-5 text-emerald-700" />
+                  <span>Class-by-Class Marks Review (From Class Teachers)</span>
+                </h2>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Inspect marks submitted by Class Teachers class per class, verify complete marks, or request a change when a student raises a claim.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold text-slate-500 uppercase">Class:</label>
+                <select
+                  value={dosSelectedClassId}
+                  onChange={(e) => {
+                    const cid = Number(e.target.value);
+                    setDosSelectedClassId(cid);
+                    loadDosAssessments(cid);
+                  }}
+                  className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800"
+                >
+                  {dosClasses.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.display_name} {c.class_teacher_name ? `(CT: ${c.class_teacher_name})` : '(No CT)'}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {dosMsg && (
+              <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
+                {dosMsg}
+              </div>
+            )}
+
+            {dosAssessments.length === 0 ? (
+              <div className="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
+                No assessments or submitted marks found for this class yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                      <th className="py-2.5 px-3">Subject</th>
+                      <th className="py-2.5 px-3">Assessment</th>
+                      <th className="py-2.5 px-3">Subject Teacher</th>
+                      <th className="py-2.5 px-3 text-center">Marks Entered</th>
+                      <th className="py-2.5 px-3 text-center">Status</th>
+                      <th className="py-2.5 px-3 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {dosAssessments.map((a) => (
+                      <tr key={a.id} className="hover:bg-slate-50">
+                        <td className="py-2.5 px-3">
+                          <div className="font-semibold text-slate-800">{a.subject_code}</div>
+                          {a.subject_name && <div className="text-[11px] text-slate-500">{a.subject_name}</div>}
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-700">
+                          {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600">{a.teacher_name || '—'}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full font-semibold ${
+                              a.missing_marks_count > 0
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {a.marks_entered_count}/{a.enrolled_count}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-center">
+                          <span
+                            className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
+                              a.state === 'UNDER_REVIEW'
+                                ? 'bg-purple-100 text-purple-800'
+                                : a.state === 'SUBMITTED'
+                                ? 'bg-blue-100 text-blue-800'
+                                : a.state === 'VERIFIED' || a.state === 'APPROVED' || a.state === 'PUBLISHED'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : a.state === 'RETURNED'
+                                ? 'bg-red-100 text-red-800'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
+                            {a.state === 'UNDER_REVIEW' ? 'CT APPROVED' : a.state}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={dosBusyId === a.id}
+                              onClick={() => handleDosViewMarks(a.id)}
+                              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                            >
+                              View Marks
+                            </button>
+                            {(a.state === 'UNDER_REVIEW' || (a.state === 'SUBMITTED' && !a.class_teacher_name)) && (
+                              <button
+                                type="button"
+                                disabled={dosBusyId === a.id}
+                                onClick={() => handleDosVerify(a.id)}
+                                className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
+                              >
+                                Verify
+                              </button>
+                            )}
+                            {['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'PUBLISHED'].includes(a.state) && (
+                              <button
+                                type="button"
+                                disabled={dosBusyId === a.id}
+                                onClick={() => handleDosRequestChange(a.id)}
+                                className="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold"
+                              >
+                                Request Change
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* DOS Student Marks & Claims Modal */}
+      {dosMarksModal && (
+        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-3xl max-h-[85vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="font-bold text-slate-900 text-sm">
+                  {dosMarksModal.assessment.class_name} — {dosMarksModal.assessment.subject_code} ({dosMarksModal.assessment.assessment_name})
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Max Mark: {dosMarksModal.assessment.max_mark} | State: {dosMarksModal.assessment.state}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDosMarksModal(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="overflow-y-auto p-4 flex-1">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                    <th className="py-2 px-3">#</th>
+                    <th className="py-2 px-3">Student Code</th>
+                    <th className="py-2 px-3">Student Name</th>
+                    <th className="py-2 px-3 text-right">Mark (/ {dosMarksModal.assessment.max_mark})</th>
+                    <th className="py-2 px-3">Claim / Remark</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {dosMarksModal.students.map((st, idx) => (
+                    <tr key={st.student_id}>
+                      <td className="py-2 px-3 text-slate-400">{idx + 1}</td>
+                      <td className="py-2 px-3 font-mono text-emerald-800">{st.admission_no}</td>
+                      <td className="py-2 px-3 font-medium text-slate-800">{st.full_name}</td>
+                      <td className="py-2 px-3 text-right font-mono font-bold">
+                        {st.is_absent ? (
+                          <span className="text-amber-700">ABSENT</span>
+                        ) : st.raw_mark !== null ? (
+                          st.raw_mark
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-slate-600">{st.comment || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </div>
         </div>

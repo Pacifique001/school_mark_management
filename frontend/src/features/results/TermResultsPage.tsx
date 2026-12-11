@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { PageHeader } from '@/components/common/PageHeader';
 import { UnconfirmedBadge } from '@/components/common/UnconfirmedBadge';
 import { useAuth } from '@/features/auth/AuthContext';
+import { apiRequest } from '@/lib/api';
 import { Link } from 'react-router-dom';
 import {
   Award,
@@ -13,45 +14,63 @@ import {
 } from 'lucide-react';
 
 interface StudentRankItem {
+  student_id: string;
   rank: number;
   roll: number;
-  admissionNo: string;
+  admission_no: string;
   name: string;
-  totalObtained: number;
-  totalPossible: number;
+  total_obtained: number;
+  total_possible: number;
   percentage: number;
   grade: string;
-  completeness: 'COMPLETE' | 'BLOCKED';
+  completeness: string;
 }
 
 export const TermResultsPage: React.FC = () => {
   const { hasRole } = useAuth();
 
-  const [selectedClass, setSelectedClass] = useState('1 MSE A');
+  const [classes, setClasses] = useState<{ id: number; display_name: string }[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<number>(0);
   const [selectedTerm, setSelectedTerm] = useState('Term 1');
   const [isCalculated, setIsCalculated] = useState(true);
   const [isPublished, setIsPublished] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [students, setStudents] = useState<StudentRankItem[]>([]);
 
-  const [students] = useState<StudentRankItem[]>([
-    { rank: 1, roll: 1, admissionNo: 'TTC/2026/001', name: 'UWASE Alice', totalObtained: 444.9, totalPossible: 490, percentage: 90.8, grade: 'A', completeness: 'COMPLETE' },
-    { rank: 2, roll: 4, admissionNo: 'TTC/2026/004', name: 'INGABIRE Marie Claire', totalObtained: 428.5, totalPossible: 490, percentage: 87.4, grade: 'A', completeness: 'COMPLETE' },
-    { rank: 3, roll: 8, admissionNo: 'TTC/2026/008', name: 'MUTUYIMANA Chantal', totalObtained: 412.0, totalPossible: 490, percentage: 84.1, grade: 'A', completeness: 'COMPLETE' },
-    { rank: 4, roll: 2, admissionNo: 'TTC/2026/002', name: 'MUGISHA Jean de Dieu', totalObtained: 395.2, totalPossible: 490, percentage: 80.7, grade: 'A', completeness: 'COMPLETE' },
-    { rank: 5, roll: 7, admissionNo: 'TTC/2026/007', name: 'MUKESHIMANA Diane', totalObtained: 382.4, totalPossible: 490, percentage: 78.0, grade: 'B', completeness: 'COMPLETE' },
-    { rank: 6, roll: 3, admissionNo: 'TTC/2026/003', name: 'HABIMANA Eric', totalObtained: 365.0, totalPossible: 490, percentage: 74.5, grade: 'B', completeness: 'COMPLETE' },
-    { rank: 7, roll: 6, admissionNo: 'TTC/2026/006', name: 'MANZI Kevin', totalObtained: 350.5, totalPossible: 490, percentage: 71.5, grade: 'B', completeness: 'COMPLETE' },
-    { rank: 8, roll: 10, admissionNo: 'TTC/2026/010', name: 'NIYOMUGABO Olivier', totalObtained: 338.0, totalPossible: 490, percentage: 69.0, grade: 'C', completeness: 'COMPLETE' },
-    { rank: 9, roll: 9, admissionNo: 'TTC/2026/009', name: 'NDAYISHIMIYE Claude', totalObtained: 310.2, totalPossible: 490, percentage: 63.3, grade: 'C', completeness: 'COMPLETE' },
-    { rank: 10, roll: 5, admissionNo: 'TTC/2026/005', name: 'KWIZERA Patrick', totalObtained: 285.0, totalPossible: 490, percentage: 58.2, grade: 'D', completeness: 'COMPLETE' },
-  ]);
+  useEffect(() => {
+    apiRequest<{ id: number; display_name: string }[]>('/classes')
+      .then((cls) => {
+        setClasses(cls || []);
+        if (cls && cls.length > 0) setSelectedClassId(cls[0].id);
+      })
+      .catch(() => setClasses([]));
+  }, []);
 
-  const handleRunCalculation = () => {
+  const loadBoard = useCallback(async () => {
+    if (!selectedClassId) return;
+    setLoading(true);
+    try {
+      const res = await apiRequest<{ students: StudentRankItem[] }>(
+        `/results/live-board?class_id=${selectedClassId}`
+      );
+      setStudents(res.students || []);
+    } catch {
+      setStudents([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedClassId]);
+
+  useEffect(() => {
+    loadBoard();
+  }, [loadBoard]);
+
+  const handleRunCalculation = async () => {
     setIsCalculating(true);
-    setTimeout(() => {
-      setIsCalculating(false);
-      setIsCalculated(true);
-    }, 800);
+    await loadBoard();
+    setIsCalculating(false);
+    setIsCalculated(true);
   };
 
   const handlePublish = () => {
@@ -90,14 +109,15 @@ export const TermResultsPage: React.FC = () => {
           <div>
             <label className="block text-xs font-semibold text-slate-500 uppercase mb-1">Class Section</label>
             <select
-              value={selectedClass}
-              onChange={(e) => setSelectedClass(e.target.value)}
+              value={selectedClassId}
+              onChange={(e) => setSelectedClassId(Number(e.target.value))}
               className="text-sm font-semibold p-2 border border-slate-300 rounded-lg text-slate-800 bg-white"
             >
-              <option value="1 MSE A">1 MSE A (Mathematics - Science)</option>
-              <option value="1 MSE B">1 MSE B</option>
-              <option value="2 SME A">2 SME A</option>
-              <option value="3 SME A">3 SME A</option>
+              {classes.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.display_name}
+                </option>
+              ))}
             </select>
           </div>
 
@@ -180,63 +200,89 @@ export const TermResultsPage: React.FC = () => {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {students.map((s) => (
-                <tr key={s.admissionNo} className="hover:bg-slate-50/70 transition-colors">
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
-                        s.rank === 1
-                          ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                          : s.rank === 2
-                          ? 'bg-slate-200 text-slate-800'
-                          : s.rank === 3
-                          ? 'bg-amber-50 text-amber-700'
-                          : 'text-slate-600 font-mono'
-                      }`}
-                    >
-                      {s.rank}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-center font-mono font-bold text-slate-600">{s.roll}</td>
-                  <td className="py-3 px-4 font-mono font-semibold text-emerald-800">{s.admissionNo}</td>
-                  <td className="py-3 px-4 font-medium text-slate-900">{s.name}</td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-slate-800">
-                    {s.totalObtained} <span className="text-xs text-slate-400">/{s.totalPossible}</span>
-                  </td>
-                  <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800 text-sm">
-                    {s.percentage.toFixed(1)}%
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span
-                      className={`px-2 py-0.5 rounded-full text-xs font-bold ${
-                        s.grade === 'A'
-                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                          : s.grade === 'B'
-                          ? 'bg-blue-50 text-blue-800 border border-blue-200'
-                          : s.grade === 'C'
-                          ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200'
-                      }`}
-                    >
-                      {s.grade}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-center">
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700">
-                      {s.completeness}
-                    </span>
-                  </td>
-                  <td className="py-3 px-4 text-right">
-                    <Link
-                      to="/reports"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
-                    >
-                      <FileText className="w-3.5 h-3.5" />
-                      <span>Report</span>
-                    </Link>
+              {loading ? (
+                <tr>
+                  <td colSpan={9} className="py-10 text-center text-slate-400">
+                    Loading live class results...
                   </td>
                 </tr>
-              ))}
+              ) : students.length === 0 ? (
+                <tr>
+                  <td colSpan={9} className="py-10 text-center text-slate-400">
+                    No enrolled students or entered marks found for this class yet.
+                  </td>
+                </tr>
+              ) : (
+                students.map((s) => (
+                  <tr key={s.student_id} className="hover:bg-slate-50/70 transition-colors">
+                    <td className="py-3 px-4 text-center">
+                      <span
+                        className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold ${
+                          s.rank === 1
+                            ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                            : s.rank === 2
+                            ? 'bg-slate-200 text-slate-800'
+                            : s.rank === 3
+                            ? 'bg-amber-50 text-amber-700'
+                            : 'text-slate-600 font-mono'
+                        }`}
+                      >
+                        {s.rank > 0 ? s.rank : '—'}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-600">{s.roll}</td>
+                    <td className="py-3 px-4 font-mono font-semibold text-emerald-800">{s.admission_no}</td>
+                    <td className="py-3 px-4 font-medium text-slate-900">{s.name}</td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-slate-800">
+                      {s.total_possible > 0 ? (
+                        <>
+                          {s.total_obtained} <span className="text-xs text-slate-400">/{s.total_possible}</span>
+                        </>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-800 text-sm">
+                      {s.total_possible > 0 ? `${s.percentage.toFixed(1)}%` : '—'}
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                          s.grade === 'A'
+                            ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            : s.grade === 'B'
+                            ? 'bg-blue-50 text-blue-800 border border-blue-200'
+                            : s.grade === 'C'
+                            ? 'bg-indigo-50 text-indigo-800 border border-indigo-200'
+                            : 'bg-amber-50 text-amber-800 border border-amber-200'
+                        }`}
+                      >
+                        {s.grade}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-center">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          s.completeness === 'COMPLETE'
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'bg-slate-100 text-slate-500'
+                        }`}
+                      >
+                        {s.completeness}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <Link
+                        to="/reports"
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:text-emerald-900"
+                      >
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>Report</span>
+                      </Link>
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>

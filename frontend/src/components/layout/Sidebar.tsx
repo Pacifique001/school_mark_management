@@ -54,13 +54,17 @@ export const Sidebar: React.FC = () => {
       to: '/marks',
       label: 'Marks Entry',
       icon: FileSpreadsheet,
-      visible: hasPermission('marks.enter') || hasPermission('marks.verify'),
+      visible:
+        (hasPermission('marks.enter') || user?.roles.includes('ADMIN')) &&
+        !(user?.roles.includes('DEAN_STUDIES') && !user?.roles.includes('ADMIN') && !user?.roles.includes('TEACHER')),
     },
     {
       to: '/selections',
       label: 'Mark Selections',
       icon: CheckSquare,
-      visible: hasPermission('selection.submit') || hasPermission('selection.verify'),
+      visible:
+        (hasPermission('selection.submit') || user?.roles.includes('ADMIN')) &&
+        !(user?.roles.includes('DEAN_STUDIES') && !user?.roles.includes('ADMIN') && !user?.roles.includes('TEACHER')),
     },
     {
       to: '/results',
