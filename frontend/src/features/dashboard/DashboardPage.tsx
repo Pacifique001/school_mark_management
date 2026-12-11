@@ -336,9 +336,12 @@ export const DashboardPage: React.FC = () => {
       setAllSubjects(subjList);
       setAllTeachers(teachersList);
       setAllAssignments(aList || []);
-      if (clsList.length > 0 && !assignClassId) setAssignClassId(clsList[0].id);
-      if (subjList.length > 0 && !assignSubjectId) setAssignSubjectId(subjList[0].id);
-      if (teachersList.length > 0 && !assignTeacherId) setAssignTeacherId(teachersList[0].id);
+      const firstCid = assignClassId || (clsList.length > 0 ? clsList[0].id : 0);
+      const firstSid = assignSubjectId || (subjList.length > 0 ? subjList[0].id : 0);
+      if (clsList.length > 0 && !assignClassId) setAssignClassId(firstCid);
+      if (subjList.length > 0 && !assignSubjectId) setAssignSubjectId(firstSid);
+      const existing = (aList || []).find((a: any) => a.class_id === firstCid && a.subject_id === firstSid);
+      setAssignTeacherId(existing ? existing.teacher_id : '');
     } catch {
       setAssignMsg('Failed to load subject assignments.');
     }
@@ -349,15 +352,26 @@ export const DashboardPage: React.FC = () => {
     if (!assignClassId || !assignSubjectId || !assignTeacherId) return;
     setAssignMsg(null);
     try {
-      await apiRequest('/assignments', {
-        method: 'POST',
-        body: JSON.stringify({
-          class_id: assignClassId,
-          subject_id: assignSubjectId,
-          teacher_id: assignTeacherId,
-        }),
-      });
-      setAssignMsg('Subject assigned to teacher.');
+      const existing = allAssignments.find(
+        (a) => a.class_id === assignClassId && a.subject_id === assignSubjectId
+      );
+      if (existing) {
+        await apiRequest(`/assignments/${existing.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ teacher_id: assignTeacherId }),
+        });
+        setAssignMsg('Subject reassigned to selected teacher.');
+      } else {
+        await apiRequest('/assignments', {
+          method: 'POST',
+          body: JSON.stringify({
+            class_id: assignClassId,
+            subject_id: assignSubjectId,
+            teacher_id: assignTeacherId,
+          }),
+        });
+        setAssignMsg('Subject assigned to teacher.');
+      }
       const aList = await apiRequest<any[]>('/assignments');
       setAllAssignments(aList || []);
     } catch (err: any) {
@@ -1109,28 +1123,29 @@ export const DashboardPage: React.FC = () => {
                 </div>
               </div>
             ) : (
-              <div className="space-y-4">
-                {(deanMetrics?.submission_progress_by_class ?? [
-                  { class_name: '1 MSE A (Mathematics - Science)', percentage: 85.7, submitted: 18, total: 21 },
-                  { class_name: '1 MSE B (Mathematics - Science)', percentage: 90.5, submitted: 19, total: 21 },
-                  { class_name: '2 SME A (Science - Math - Econ)', percentage: 75.0, submitted: 15, total: 20 },
-                  { class_name: '3 SME A (Science - Math - Econ)', percentage: 70.0, submitted: 14, total: 20 },
-                ]).map((c) => (
-                  <div key={c.class_name} className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-slate-800">{c.class_name}</span>
-                      <span className="text-slate-500">
-                        {c.submitted}/{c.total} subjects ({c.percentage}%)
-                      </span>
-                    </div>
-                    <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-emerald-600 h-full rounded-full transition-all"
-                        style={{ width: `${c.percentage}%` }}
-                      />
-                    </div>
+              <div className="space-y-4 max-h-80 overflow-y-auto pr-1">
+                {(deanMetrics?.submission_progress_by_class ?? []).length === 0 ? (
+                  <div className="text-xs text-slate-400 py-6 text-center">
+                    Loading live class submission progress...
                   </div>
-                ))}
+                ) : (
+                  (deanMetrics?.submission_progress_by_class ?? []).map((c) => (
+                    <div key={c.class_name} className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="font-semibold text-slate-800">{c.class_name}</span>
+                        <span className="text-slate-500">
+                          {c.submitted}/{c.total} subjects ({c.percentage}%)
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
+                        <div
+                          className="bg-emerald-600 h-full rounded-full transition-all"
+                          style={{ width: `${c.percentage}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             )}
           </div>
@@ -1853,7 +1868,12 @@ export const DashboardPage: React.FC = () => {
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Class</label>
                 <select
                   value={assignClassId}
-                  onChange={(e) => setAssignClassId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextCid = Number(e.target.value);
+                    setAssignClassId(nextCid);
+                    const existing = allAssignments.find((a) => a.class_id === nextCid && a.subject_id === assignSubjectId);
+                    setAssignTeacherId(existing ? existing.teacher_id : '');
+                  }}
                   className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white"
                 >
                   {allClasses.map((c) => (
@@ -1865,7 +1885,12 @@ export const DashboardPage: React.FC = () => {
                 <label className="block text-[11px] font-semibold text-slate-500 uppercase mb-1">Subject</label>
                 <select
                   value={assignSubjectId}
-                  onChange={(e) => setAssignSubjectId(Number(e.target.value))}
+                  onChange={(e) => {
+                    const nextSid = Number(e.target.value);
+                    setAssignSubjectId(nextSid);
+                    const existing = allAssignments.find((a) => a.class_id === assignClassId && a.subject_id === nextSid);
+                    setAssignTeacherId(existing ? existing.teacher_id : '');
+                  }}
                   className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white"
                 >
                   {allSubjects.map((s) => (
@@ -1880,16 +1905,27 @@ export const DashboardPage: React.FC = () => {
                   onChange={(e) => setAssignTeacherId(e.target.value)}
                   className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white"
                 >
-                  {allTeachers.map((t) => (
-                    <option key={t.id} value={t.id}>{t.full_name}</option>
-                  ))}
+                  <option value="">-- Select Teacher (Unassigned) --</option>
+                  {allTeachers.map((t) => {
+                    const isCurrent = allAssignments.some(
+                      (a) => a.class_id === assignClassId && a.subject_id === assignSubjectId && a.teacher_id === t.id
+                    );
+                    return (
+                      <option key={t.id} value={t.id}>
+                        {t.full_name}{isCurrent ? ' (Assigned)' : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <button
                 type="submit"
-                className="px-3 py-2 rounded-lg bg-purple-700 hover:bg-purple-800 text-white text-xs font-semibold"
+                disabled={!assignTeacherId}
+                className="px-3 py-2 rounded-lg bg-purple-700 hover:bg-purple-800 disabled:opacity-50 text-white text-xs font-semibold"
               >
-                Assign Subject
+                {allAssignments.some((a) => a.class_id === assignClassId && a.subject_id === assignSubjectId)
+                  ? 'Reassign Subject'
+                  : 'Assign Subject'}
               </button>
             </form>
 

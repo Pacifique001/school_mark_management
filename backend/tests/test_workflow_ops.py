@@ -213,6 +213,9 @@ async def test_notification_and_analytics_services():
             {"state": "SUBMITTED", "count": 5},
             {"state": "RETURNED", "count": 1},
         ]),
+        make_mock_result(rows=[            # dean submission_progress_by_class
+            {"class_name": "1 MSE A", "total": 10, "submitted": 5},
+        ]),
     ]
 
     p_metrics = await analytics_service.get_principal_metrics()

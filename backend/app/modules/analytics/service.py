@@ -67,16 +67,34 @@ class AnalyticsService:
         """))
         states = {r["state"]: r["count"] for r in res_ass.mappings().all()}
 
-        progress = [
-            {"class_name": "1 MSE A", "submitted": 18, "total": 21, "percentage": 85.7},
-            {"class_name": "1 MSE B", "submitted": 19, "total": 21, "percentage": 90.5},
-            {"class_name": "2 SME A", "submitted": 15, "total": 20, "percentage": 75.0},
-            {"class_name": "3 SME A", "submitted": 14, "total": 20, "percentage": 70.0},
-        ]
+        prog_res = await self.db.execute(text("""
+            SELECT c.display_name AS class_name,
+                   COUNT(DISTINCT ta.subject_id) AS total,
+                   COUNT(DISTINCT CASE
+                       WHEN a.state IN ('SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'PUBLISHED')
+                       THEN a.subject_id
+                   END) AS submitted
+            FROM acad.classes c
+            LEFT JOIN people.teacher_assignments ta ON ta.class_id = c.id
+            LEFT JOIN assess.assessments a ON a.class_section_id = c.id AND a.subject_id = ta.subject_id
+            GROUP BY c.id, c.display_name, c.level_id
+            ORDER BY c.level_id, c.display_name
+        """))
+        progress = []
+        for r in prog_res.mappings().all():
+            tot = int(r["total"] or 0)
+            sub = int(r["submitted"] or 0)
+            pct = round((sub / tot * 100.0), 1) if tot > 0 else 0.0
+            progress.append({
+                "class_name": r["class_name"],
+                "submitted": sub,
+                "total": tot,
+                "percentage": pct,
+            })
 
         return {
             "classes_monitored": classes_monitored,
-            "assessments_pending_verification": states.get("SUBMITTED", 0),
+            "assessments_pending_verification": states.get("UNDER_REVIEW", 0) + states.get("SUBMITTED", 0),
             "assessments_returned": states.get("RETURNED", 0),
             "missing_marks_count": states.get("NOT_ENTERED", 0) * 45,
             "submission_progress_by_class": progress,
