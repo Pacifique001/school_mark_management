@@ -28,7 +28,7 @@ interface ProgressiveSubjectRow {
   subject_id: number;
   code: string;
   name: string;
-  section: 'core' | 'optional';
+  section: string;
   max_ts: number;
   max_ex: number;
   max_tot: number;
@@ -230,8 +230,24 @@ export const ReportCardViewerPage: React.FC = () => {
     loadReport();
   }, [selectedClassId, selectedEnrollmentId]);
 
-  const coreSubjects = report ? report.subjects.filter((s) => s.section === 'core') : [];
-  const optionalSubjects = report ? report.subjects.filter((s) => s.section === 'optional') : [];
+  const groupedSections: { label: string; rows: ProgressiveSubjectRow[] }[] = [];
+  if (report) {
+    const byKey = new Map<string, ProgressiveSubjectRow[]>();
+    for (const s of report.subjects) {
+      const key = s.section || 'core';
+      if (!byKey.has(key)) byKey.set(key, []);
+      byKey.get(key)!.push(s);
+    }
+    for (const [key, rows] of byKey.entries()) {
+      const label =
+        key === 'core'
+          ? 'CORE SUBJECTS'
+          : key === 'optional'
+          ? 'OPTIONAL'
+          : key.toUpperCase();
+      groupedSections.push({ label, rows });
+    }
+  }
   const isAllTerms = selectedTerm === 'ALL';
   const totalCols = isAllTerms ? 22 : 8;
 
@@ -544,32 +560,24 @@ export const ReportCardViewerPage: React.FC = () => {
                 </tr>
               )}
 
-              {/* Core Subjects */}
-              <tr>
-                <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-300/70 uppercase">
-                  CORE SUBJECTS
-                </td>
-              </tr>
-              {coreSubjects.length > 0 ? (
-                renderRows(coreSubjects)
+              {/* Subject Categories */}
+              {groupedSections.length > 0 ? (
+                groupedSections.map((grp) => (
+                  <React.Fragment key={grp.label}>
+                    <tr>
+                      <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-300/70 uppercase">
+                        {grp.label}
+                      </td>
+                    </tr>
+                    {renderRows(grp.rows)}
+                  </React.Fragment>
+                ))
               ) : (
                 <tr>
                   <td colSpan={totalCols} className="border border-slate-800 px-2 py-2 text-center text-slate-500">
-                    No core subject marks recorded yet for this class.
+                    No subject marks recorded yet for this class.
                   </td>
                 </tr>
-              )}
-
-              {/* Optional Subjects */}
-              {optionalSubjects.length > 0 && (
-                <>
-                  <tr>
-                    <td colSpan={totalCols} className="border border-slate-800 px-1.5 py-0.5 font-bold bg-slate-300/70 uppercase">
-                      OPTIONAL
-                    </td>
-                  </tr>
-                  {renderRows(optionalSubjects)}
-                </>
               )}
 
               {/* Summary Rows */}
