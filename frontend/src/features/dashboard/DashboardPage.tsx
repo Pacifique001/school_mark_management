@@ -629,6 +629,31 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const handleDownloadClassMarksExcel = async (classId: string, classCode: string) => {
+    setCtActionMsg(null);
+    try {
+      const token = getStoredToken();
+      const resp = await fetch(`${API_BASE_URL}/workflow/class-teacher/classes/${classId}/marks-excel`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.detail || 'Failed to download periodic marks Excel.');
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${classCode.replace(/\s+/g, '_')}_Periodic_Marks.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setCtActionMsg(err.message || 'Failed to download periodic marks Excel.');
+    }
+  };
+
   const handleViewClassStudents = async (a: MyAssignment) => {
     setSelectedClassForStudents({ className: a.class_name, subjectCode: a.subject_code });
     setLoadingStudents(true);
@@ -965,9 +990,22 @@ export const DashboardPage: React.FC = () => {
                     Verify that all enrolled students have marks before forwarding subject assessments to the DOS for final check & report publishing.
                   </p>
                 </div>
-                <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
-                  {ctAssessments.filter((a) => a.state === 'SUBMITTED').length} Pending Review
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {ctClasses.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => handleDownloadClassMarksExcel(c.id, c.code)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
+                    >
+                      <FileSpreadsheet className="w-3.5 h-3.5" />
+                      <span>Download {c.code} Marks (.xlsx)</span>
+                    </button>
+                  ))}
+                  <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
+                    {ctAssessments.filter((a) => a.state === 'SUBMITTED').length} Pending Review
+                  </span>
+                </div>
               </div>
 
               {ctActionMsg && (

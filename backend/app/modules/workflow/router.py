@@ -1,6 +1,8 @@
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Optional
+import io
 import uuid
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.core.deps import get_current_user, require_permission, CurrentUser
@@ -182,4 +184,27 @@ async def dos_request_change(
         user_id=uid,
         user_roles=roles,
         comment=body.comment or "Change requested by DOS due to student claim / discrepancy",
+    )
+
+@router.get("/class-teacher/classes/{class_id}/marks-excel")
+async def download_class_teacher_marks_excel(
+    class_id: int,
+    term_id: Optional[int] = Query(None),
+    period_id: Optional[int] = Query(None),
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    content, filename = await service.export_class_teacher_marks_excel(
+        class_id=class_id,
+        user_id=uid,
+        user_roles=roles,
+        term_id=term_id,
+        period_id=period_id,
+    )
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )

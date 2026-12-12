@@ -550,3 +550,154 @@ class WorkflowService:
         )
         await self.db.commit()
         return dict(row)
+
+    async def export_class_teacher_marks_excel(
+        self,
+        class_id: int,
+        user_id: str,
+        user_roles: List[str],
+        term_id: Optional[int] = None,
+        period_id: Optional[int] = None,
+    ) -> tuple[bytes, str]:
+        import io
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        await self._verify_class_teacher_access(class_id, uid, user_roles)
+
+        cls_row = (
+            await self.db.execute(
+                text("""
+                    SELECT c.id, c.display_name, u.full_name AS class_teacher_name
+                    FROM acad.classes c
+                    LEFT JOIN people.teachers t ON t.id = c.class_teacher_id
+                    LEFT JOIN iam.users u ON u.id = t.user_id
+                    WHERE c.id = :cid
+                """),
+                {"cid": class_id},
+            )
+        ).mappings().first()
+        if not cls_row:
+            raise NotFoundError(f"Class '{class_id}' not found")
+
+        students = [
+            dict(r)
+            for r in (
+                await self.db.execute(
+                    text("""
+                        SELECT e.id AS enrollment_id, st.admission_no, st.full_name
+                        FROM people.enrollments e
+                        JOIN people.students st ON st.id = e.student_id
+                        WHERE e.class_id = :cid AND e.status = 'ACTIVE'
+                        ORDER BY st.full_name
+                    """),
+                    {"cid": class_id},
+                )
+            ).mappings().all()
+        ]
+
+        filters = ["a.class_section_id = :cid"]
+        params: Dict = {"cid": class_id}
+        if term_id is not None:
+            filters.append("a.term_id = :tid")
+            params["tid"] = term_id
+        if period_id is not None:
+            filters.append("a.period_id = :pid")
+            params["pid"] = period_id
+        where_sql = " AND ".join(filters)
+
+        assessments = [
+            dict(r)
+            for r in (
+                await self.db.execute(
+                    text(f"""
+                        SELECT a.id, s.code AS subject_code, a.name AS assessment_name,
+                               a.max_mark, a.state
+                        FROM assess.assessments a
+                        JOIN acad.subjects s ON s.id = a.subject_id
+                        WHERE {where_sql}
+                        ORDER BY s.code, a.created_at, a.name
+                    """),
+                    params,
+                )
+            ).mappings().all()
+        ]
+
+        marks_map: Dict[tuple, Dict] = {}
+        if assessments:
+            a_ids = [a["id"] for a in assessments]
+            m_rows = (
+                await self.db.execute(
+                    text("""
+                        SELECT m.assessment_id, m.enrollment_id, m.raw_mark, m.is_absent
+                        FROM assess.marks m
+                        WHERE m.assessment_id = ANY(:aids)
+                    """),
+                    {"aids": a_ids},
+                )
+            ).mappings().all()
+            for r in m_rows:
+                marks_map[(r["assessment_id"], r["enrollment_id"])] = dict(r)
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "Periodic Marks"
+
+        ws.append(["TTC SAVE (221311) — Class Teacher Periodic Marks Report"])
+        ws["A1"].font = Font(bold=True, size=13)
+        ws.append([f"Class: {cls_row['display_name']}", f"Class Teacher: {cls_row['class_teacher_name'] or '—'}"])
+        ws["A2"].font = Font(bold=True)
+        ws.append([])
+
+        headers = ["#", "Student Code", "Student Name"]
+        for a in assessments:
+            max_m = float(a["max_mark"] or 0)
+            max_lbl = int(max_m) if max_m.is_integer() else max_m
+            headers.append(f"{a['subject_code']} ({a['assessment_name']} /{max_lbl})")
+        headers.extend(["Total Obtained", "Total Max", "Percentage (%)"])
+        ws.append(headers)
+
+        header_fill = PatternFill(start_color="0F4C5C", end_color="0F4C5C", fill_type="solid")
+        header_font = Font(bold=True, color="FFFFFF")
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=4, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center" if col_idx != 3 else "left")
+
+        for idx, st in enumerate(students, start=1):
+            row_vals: List = [idx, st["admission_no"] or "", st["full_name"]]
+            tot_obt = 0.0
+            tot_max = 0.0
+            for a in assessments:
+                m = marks_map.get((a["id"], st["enrollment_id"]))
+                max_m = float(a["max_mark"] or 0)
+                if not m:
+                    row_vals.append("")
+                elif m["is_absent"]:
+                    row_vals.append("ABS")
+                elif m["raw_mark"] is not None:
+                    val = float(m["raw_mark"])
+                    row_vals.append(val)
+                    tot_obt += val
+                    tot_max += max_m
+                else:
+                    row_vals.append("")
+            pct = round((tot_obt / tot_max) * 100.0, 1) if tot_max > 0 else ""
+            row_vals.extend([round(tot_obt, 2) if tot_max > 0 else "", round(tot_max, 2) if tot_max > 0 else "", pct])
+            ws.append(row_vals)
+
+        for col in ws.columns:
+            max_len = 0
+            col_letter = col[0].column_letter
+            for cell in col:
+                val = str(cell.value or "")
+                if len(val) > max_len:
+                    max_len = len(val)
+            ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 40)
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        safe_name = cls_row["display_name"].replace(" ", "_")
+        return buf.getvalue(), f"{safe_name}_Periodic_Marks.xlsx"
