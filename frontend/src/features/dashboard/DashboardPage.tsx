@@ -26,7 +26,7 @@ import {
   ArrowRightLeft,
   Printer,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 interface MyAssignment {
   id: string;
@@ -90,7 +90,20 @@ export const DashboardPage: React.FC = () => {
   const isDean = hasRole('DEAN_STUDIES') && !isAdmin && !isPrincipal;
   const isTeacher = hasRole('TEACHER') && !isAdmin && !isPrincipal && !isDean;
 
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'WORKFLOW' | 'LEADERBOARD'>('OVERVIEW');
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SUBMITTED_MARKS' | 'WORKFLOW' | 'LEADERBOARD'>(
+    searchParams.get('tab') === 'submitted-marks' ? 'SUBMITTED_MARKS' : 'OVERVIEW'
+  );
+  const [dosShowDrafts, setDosShowDrafts] = useState(false);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    if (tabParam === 'submitted-marks') {
+      setActiveTab('SUBMITTED_MARKS');
+    } else if (!tabParam && activeTab === 'SUBMITTED_MARKS') {
+      setActiveTab('OVERVIEW');
+    }
+  }, [searchParams]);
   const [myAssignments, setMyAssignments] = useState<MyAssignment[]>([]);
   const [selectedClassForStudents, setSelectedClassForStudents] = useState<{ className: string; subjectCode: string } | null>(null);
   const [classStudents, setClassStudents] = useState<ClassStudentItem[]>([]);
@@ -797,6 +810,168 @@ export const DashboardPage: React.FC = () => {
 
   const uniqueTeacherClasses = new Set(myAssignments.map((a) => a.class_id)).size;
 
+  const visibleDosAssessments = dosShowDrafts
+    ? dosAssessments
+    : dosAssessments.filter((a) => a.state !== 'DRAFT');
+
+  const renderDosMarksReviewCard = () => (
+    <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-emerald-200 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div>
+          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
+            <ClipboardCheck className="w-5 h-5 text-emerald-700" />
+            <span>Class-by-Class Marks Review (From Class Teachers)</span>
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Inspect marks submitted by Class Teachers class per class, verify complete marks, or request a change when a student raises a claim.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setDosShowDrafts((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+              dosShowDrafts
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-slate-50 text-slate-700 border-slate-300 hover:bg-slate-100'
+            }`}
+          >
+            {dosShowDrafts ? 'Showing All (incl. Drafts)' : 'Submitted & Reviewed Only'}
+          </button>
+          <label className="text-xs font-semibold text-slate-500 uppercase">Class:</label>
+          <select
+            value={dosSelectedClassId}
+            onChange={(e) => {
+              const cid = Number(e.target.value);
+              setDosSelectedClassId(cid);
+              loadDosAssessments(cid);
+            }}
+            className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800"
+          >
+            {dosClasses.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.display_name} {c.class_teacher_name ? `(CT: ${c.class_teacher_name})` : '(No CT)'}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {dosMsg && (
+        <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
+          {dosMsg}
+        </div>
+      )}
+
+      {visibleDosAssessments.length === 0 ? (
+        <div className="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200 space-y-2">
+          <div>
+            {dosAssessments.length > 0 && !dosShowDrafts
+              ? `No submitted or reviewed marks yet for this class (${dosAssessments.length} draft(s) hidden).`
+              : 'No assessments or submitted marks found for this class yet.'}
+          </div>
+          {dosAssessments.length > 0 && !dosShowDrafts && (
+            <button
+              type="button"
+              onClick={() => setDosShowDrafts(true)}
+              className="px-3 py-1.5 rounded-md bg-white border border-slate-300 text-slate-700 font-semibold hover:bg-slate-100"
+            >
+              Show Drafts ({dosAssessments.length})
+            </button>
+          )}
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
+                <th className="py-2.5 px-3">Subject</th>
+                <th className="py-2.5 px-3">Assessment</th>
+                <th className="py-2.5 px-3">Subject Teacher</th>
+                <th className="py-2.5 px-3 text-center">Marks Entered</th>
+                <th className="py-2.5 px-3 text-center">Status</th>
+                <th className="py-2.5 px-3 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {visibleDosAssessments.map((a) => (
+                <tr key={a.id} className="hover:bg-slate-50">
+                  <td className="py-2.5 px-3">
+                    <div className="font-semibold text-slate-800">{a.subject_name || a.subject_code}</div>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-700">
+                    {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
+                  </td>
+                  <td className="py-2.5 px-3 text-slate-600">{a.teacher_name || '—'}</td>
+                  <td className="py-2.5 px-3 text-center">
+                    <span
+                      className={`inline-flex px-2 py-0.5 rounded-full font-semibold ${
+                        a.missing_marks_count > 0
+                          ? 'bg-amber-100 text-amber-800'
+                          : 'bg-emerald-100 text-emerald-800'
+                      }`}
+                    >
+                      {a.marks_entered_count}/{a.enrolled_count}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-center">
+                    <span
+                      className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
+                        a.state === 'UNDER_REVIEW'
+                          ? 'bg-purple-100 text-purple-800'
+                          : a.state === 'SUBMITTED'
+                          ? 'bg-blue-100 text-blue-800'
+                          : a.state === 'VERIFIED' || a.state === 'APPROVED' || a.state === 'PUBLISHED'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : a.state === 'RETURNED'
+                          ? 'bg-red-100 text-red-800'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {a.state === 'UNDER_REVIEW' ? 'CT APPROVED' : a.state}
+                    </span>
+                  </td>
+                  <td className="py-2.5 px-3 text-right">
+                    <div className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={dosBusyId === a.id}
+                        onClick={() => handleDosViewMarks(a.id)}
+                        className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
+                      >
+                        View Marks
+                      </button>
+                      {(a.state === 'UNDER_REVIEW' || (a.state === 'SUBMITTED' && !a.class_teacher_name)) && (
+                        <button
+                          type="button"
+                          disabled={dosBusyId === a.id}
+                          onClick={() => handleDosVerify(a.id)}
+                          className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
+                        >
+                          Verify
+                        </button>
+                      )}
+                      {['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'PUBLISHED'].includes(a.state) && (
+                        <button
+                          type="button"
+                          disabled={dosBusyId === a.id}
+                          onClick={() => handleDosRequestChange(a.id)}
+                          className="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold"
+                        >
+                          Request Change
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
   const roleBadgeLabel = isAdmin
     ? 'System Administrator Console'
     : isPrincipal
@@ -855,7 +1030,10 @@ export const DashboardPage: React.FC = () => {
             )}
             <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-lg border border-slate-200">
             <button
-              onClick={() => setActiveTab('OVERVIEW')}
+              onClick={() => {
+                setActiveTab('OVERVIEW');
+                if (searchParams.get('tab')) setSearchParams({});
+              }}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 activeTab === 'OVERVIEW' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -863,7 +1041,26 @@ export const DashboardPage: React.FC = () => {
               Overview
             </button>
             <button
-              onClick={() => setActiveTab('WORKFLOW')}
+              onClick={() => {
+                setActiveTab('SUBMITTED_MARKS');
+                setSearchParams({ tab: 'submitted-marks' });
+              }}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
+                activeTab === 'SUBMITTED_MARKS' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <span>Submitted Marks</span>
+              {dosAssessments.filter((a) => a.state === 'UNDER_REVIEW' || a.state === 'SUBMITTED').length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold leading-none">
+                  {dosAssessments.filter((a) => a.state === 'UNDER_REVIEW' || a.state === 'SUBMITTED').length}
+                </span>
+              )}
+            </button>
+            <button
+              onClick={() => {
+                setActiveTab('WORKFLOW');
+                if (searchParams.get('tab')) setSearchParams({});
+              }}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 activeTab === 'WORKFLOW' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -871,7 +1068,10 @@ export const DashboardPage: React.FC = () => {
               Workflow Status
             </button>
             <button
-              onClick={() => setActiveTab('LEADERBOARD')}
+              onClick={() => {
+                setActiveTab('LEADERBOARD');
+                if (searchParams.get('tab')) setSearchParams({});
+              }}
               className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
                 activeTab === 'LEADERBOARD' ? 'bg-white text-emerald-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -1409,137 +1609,13 @@ export const DashboardPage: React.FC = () => {
           </div>
 
           {/* DOS / PRINCIPAL / ADMIN: Class-by-Class Marks Review & Change Request (Student Claim) */}
-          <div className="lg:col-span-2 bg-white p-6 rounded-xl border border-emerald-200 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-              <div>
-                <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-                  <ClipboardCheck className="w-5 h-5 text-emerald-700" />
-                  <span>Class-by-Class Marks Review (From Class Teachers)</span>
-                </h2>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  Inspect marks submitted by Class Teachers class per class, verify complete marks, or request a change when a student raises a claim.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-xs font-semibold text-slate-500 uppercase">Class:</label>
-                <select
-                  value={dosSelectedClassId}
-                  onChange={(e) => {
-                    const cid = Number(e.target.value);
-                    setDosSelectedClassId(cid);
-                    loadDosAssessments(cid);
-                  }}
-                  className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800"
-                >
-                  {dosClasses.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.display_name} {c.class_teacher_name ? `(CT: ${c.class_teacher_name})` : '(No CT)'}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+          {renderDosMarksReviewCard()}
+        </div>
+      )}
 
-            {dosMsg && (
-              <div className="mb-3 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-medium text-emerald-900">
-                {dosMsg}
-              </div>
-            )}
-
-            {dosAssessments.length === 0 ? (
-              <div className="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-                No assessments or submitted marks found for this class yet.
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                      <th className="py-2.5 px-3">Subject</th>
-                      <th className="py-2.5 px-3">Assessment</th>
-                      <th className="py-2.5 px-3">Subject Teacher</th>
-                      <th className="py-2.5 px-3 text-center">Marks Entered</th>
-                      <th className="py-2.5 px-3 text-center">Status</th>
-                      <th className="py-2.5 px-3 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {dosAssessments.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-800">{a.subject_name || a.subject_code}</div>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-700">
-                          {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
-                        </td>
-                        <td className="py-2.5 px-3 text-slate-600">{a.teacher_name || '—'}</td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span
-                            className={`inline-flex px-2 py-0.5 rounded-full font-semibold ${
-                              a.missing_marks_count > 0
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-emerald-100 text-emerald-800'
-                            }`}
-                          >
-                            {a.marks_entered_count}/{a.enrolled_count}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <span
-                            className={`inline-block px-2 py-0.5 rounded-full font-semibold ${
-                              a.state === 'UNDER_REVIEW'
-                                ? 'bg-purple-100 text-purple-800'
-                                : a.state === 'SUBMITTED'
-                                ? 'bg-blue-100 text-blue-800'
-                                : a.state === 'VERIFIED' || a.state === 'APPROVED' || a.state === 'PUBLISHED'
-                                ? 'bg-emerald-100 text-emerald-800'
-                                : a.state === 'RETURNED'
-                                ? 'bg-red-100 text-red-800'
-                                : 'bg-slate-100 text-slate-600'
-                            }`}
-                          >
-                            {a.state === 'UNDER_REVIEW' ? 'CT APPROVED' : a.state}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="inline-flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              disabled={dosBusyId === a.id}
-                              onClick={() => handleDosViewMarks(a.id)}
-                              className="px-2.5 py-1 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold"
-                            >
-                              View Marks
-                            </button>
-                            {(a.state === 'UNDER_REVIEW' || (a.state === 'SUBMITTED' && !a.class_teacher_name)) && (
-                              <button
-                                type="button"
-                                disabled={dosBusyId === a.id}
-                                onClick={() => handleDosVerify(a.id)}
-                                className="px-2.5 py-1 rounded-md bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
-                              >
-                                Verify
-                              </button>
-                            )}
-                            {['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'PUBLISHED'].includes(a.state) && (
-                              <button
-                                type="button"
-                                disabled={dosBusyId === a.id}
-                                onClick={() => handleDosRequestChange(a.id)}
-                                className="px-2.5 py-1 rounded-md bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 font-semibold"
-                              >
-                                Request Change
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+      {!isTeacher && activeTab === 'SUBMITTED_MARKS' && (
+        <div className="grid grid-cols-1 gap-6">
+          {renderDosMarksReviewCard()}
         </div>
       )}
 

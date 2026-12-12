@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth } from '@/features/auth/AuthContext';
 import {
   GraduationCap,
@@ -10,6 +10,7 @@ import {
   UserCheck,
   FileSpreadsheet,
   CheckSquare,
+  ClipboardCheck,
   Award,
   FileText,
   Settings,
@@ -18,6 +19,8 @@ import {
 
 export const Sidebar: React.FC = () => {
   const { user, hasPermission } = useAuth();
+  const location = useLocation();
+  const isSubmittedMarksTab = location.pathname === '/dashboard' && location.search.includes('tab=submitted-marks');
 
   const navItems = [
     {
@@ -57,6 +60,16 @@ export const Sidebar: React.FC = () => {
       visible:
         (hasPermission('marks.enter') || user?.roles.includes('ADMIN')) &&
         !(user?.roles.includes('DEAN_STUDIES') && !user?.roles.includes('ADMIN') && !user?.roles.includes('TEACHER')),
+    },
+    {
+      to: '/dashboard?tab=submitted-marks',
+      label: 'Submitted Marks',
+      icon: ClipboardCheck,
+      visible:
+        hasPermission('assessments.verify') ||
+        user?.roles.includes('DEAN_STUDIES') ||
+        user?.roles.includes('PRINCIPAL') ||
+        user?.roles.includes('ADMIN'),
     },
     {
       to: '/selections',
@@ -131,13 +144,19 @@ export const Sidebar: React.FC = () => {
               <NavLink
                 key={item.to}
                 to={item.to}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                    isActive
+                className={({ isActive }) => {
+                  const active =
+                    item.to === '/dashboard?tab=submitted-marks'
+                      ? isSubmittedMarksTab
+                      : item.to === '/dashboard'
+                      ? isActive && !isSubmittedMarksTab
+                      : isActive;
+                  return `flex items-center gap-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
+                    active
                       ? 'bg-emerald-700 text-white shadow-xs'
                       : 'text-slate-300 hover:bg-slate-800 hover:text-white'
-                  }`
-                }
+                  }`;
+                }}
               >
                 <Icon className="w-4 h-4 shrink-0" />
                 <span>{item.label}</span>
