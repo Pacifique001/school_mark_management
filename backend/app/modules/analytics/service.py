@@ -94,7 +94,7 @@ class AnalyticsService:
 
         return {
             "classes_monitored": classes_monitored,
-            "assessments_pending_verification": states.get("UNDER_REVIEW", 0) + states.get("SUBMITTED", 0),
+            "assessments_pending_verification": states.get("UNDER_REVIEW", 0),
             "assessments_returned": states.get("RETURNED", 0),
             "missing_marks_count": states.get("NOT_ENTERED", 0) * 45,
             "submission_progress_by_class": progress,

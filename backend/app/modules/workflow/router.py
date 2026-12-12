@@ -226,3 +226,21 @@ async def download_class_teacher_marks_excel(
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+@router.get("/below-half-marks", response_model=Dict[str, Any])
+async def get_below_half_marks(
+    class_id: Optional[int] = Query(None),
+    assessment_type: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.get_below_half_marks(
+        user_id=uid,
+        user_roles=roles,
+        class_id=class_id,
+        assessment_type=assessment_type,
+        search=search,
+    )

@@ -403,7 +403,13 @@ class WorkflowService:
             for r in cls_res.mappings().all()
         ]
 
-        where_clause = "WHERE a.class_id = :cid" if class_id is not None else ""
+        base_filter = """
+            (
+                a.state IN ('UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'PUBLISHED')
+                OR (a.state = 'SUBMITTED' AND c.class_teacher_id IS NULL)
+            )
+        """
+        where_clause = f"WHERE {base_filter} AND a.class_id = :cid" if class_id is not None else f"WHERE {base_filter}"
         params = {"cid": class_id} if class_id is not None else {}
 
         stmt = text(f"""
@@ -791,3 +797,108 @@ class WorkflowService:
         wb.save(buf)
         safe_name = data["class_name"].replace(" ", "_")
         return buf.getvalue(), f"{safe_name}_Periodic_Marks.xlsx"
+
+    async def get_below_half_marks(
+        self,
+        user_id: str,
+        user_roles: List[str],
+        class_id: Optional[int] = None,
+        assessment_type: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Dict:
+        uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
+        is_leadership = any(r in user_roles for r in ("ADMIN", "DEAN_STUDIES", "PRINCIPAL"))
+
+        filters = [
+            "e.status = 'ACTIVE'",
+            "m.flag = 'PRESENT'",
+            "m.score IS NOT NULL",
+            "a.max_mark > 0",
+            "m.score < (a.max_mark / 2.0)",
+        ]
+        params: Dict[str, Any] = {}
+
+        if not is_leadership:
+            filters.append("""
+                (
+                    c.class_teacher_id IN (SELECT id FROM people.teachers WHERE user_id = :uid)
+                    OR EXISTS (
+                        SELECT 1 FROM people.teacher_assignments ta
+                        JOIN people.teachers t ON t.id = ta.teacher_id
+                        WHERE t.user_id = :uid
+                          AND ta.class_id = a.class_id
+                          AND ta.subject_id = a.subject_id
+                    )
+                )
+            """)
+            params["uid"] = uid
+
+        if class_id is not None:
+            filters.append("a.class_id = :cid")
+            params["cid"] = class_id
+
+        if assessment_type:
+            filters.append("a.assessment_type::text = :atype")
+            params["atype"] = assessment_type.upper()
+
+        if search and search.strip():
+            filters.append("(st.full_name ILIKE :q OR st.admission_no ILIKE :q)")
+            params["q"] = f"%{search.strip()}%"
+
+        where_sql = " AND ".join(filters)
+
+        stmt = text(f"""
+            SELECT st.id AS student_id, st.admission_no, st.full_name AS student_name,
+                   c.id AS class_id, c.display_name AS class_name,
+                   s.id AS subject_id, s.code AS subject_code, s.name AS subject_name,
+                   a.id AS assessment_id, a.title AS assessment_title,
+                   a.assessment_type::text AS assessment_type,
+                   m.score, a.max_mark, a.state
+            FROM assess.marks m
+            JOIN assess.assessments a ON a.id = m.assessment_id
+            JOIN people.enrollments e ON e.id = m.enrollment_id
+            JOIN people.students st ON st.id = e.student_id
+            JOIN acad.classes c ON c.id = a.class_id
+            JOIN acad.subjects s ON s.id = a.subject_id
+            WHERE {where_sql}
+            ORDER BY (m.score / a.max_mark) ASC, c.display_name, st.full_name
+            LIMIT 500
+        """)
+        rows = (await self.db.execute(stmt, params)).mappings().all()
+
+        records = []
+        by_type: Dict[str, int] = {}
+        classes_seen: Dict[int, str] = {}
+        for r in rows:
+            score = float(r["score"])
+            max_mark = float(r["max_mark"])
+            half_mark = round(max_mark / 2.0, 2)
+            pct = round((score / max_mark) * 100.0, 1) if max_mark > 0 else 0.0
+            atype = r["assessment_type"]
+            by_type[atype] = by_type.get(atype, 0) + 1
+            classes_seen[int(r["class_id"])] = r["class_name"]
+            records.append({
+                "student_id": str(r["student_id"]),
+                "admission_no": r["admission_no"] or "",
+                "student_name": r["student_name"],
+                "class_id": int(r["class_id"]),
+                "class_name": r["class_name"],
+                "subject_id": int(r["subject_id"]),
+                "subject_code": r["subject_code"],
+                "subject_name": r["subject_name"],
+                "assessment_id": str(r["assessment_id"]),
+                "assessment_title": r["assessment_title"],
+                "assessment_type": atype,
+                "score": round(score, 2),
+                "max_mark": round(max_mark, 2),
+                "half_mark": half_mark,
+                "percentage": pct,
+                "state": r["state"],
+            })
+
+        return {
+            "total": len(records),
+            "by_type": by_type,
+            "classes": [{"id": cid, "display_name": name} for cid, name in sorted(classes_seen.items(), key=lambda x: x[1])],
+            "records": records,
+        }

@@ -210,7 +210,7 @@ async def test_notification_and_analytics_services():
         ]),
         make_mock_result(scalar_val=13),   # dean classes count
         make_mock_result(rows=[            # dean assessments group by state
-            {"state": "SUBMITTED", "count": 5},
+            {"state": "UNDER_REVIEW", "count": 5},
             {"state": "RETURNED", "count": 1},
         ]),
         make_mock_result(rows=[            # dean submission_progress_by_class
