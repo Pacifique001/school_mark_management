@@ -19,6 +19,99 @@ from .schemas import (
 OPTIONAL_CODES = {
     "FR", "FRE", "FRENCH", "ICT", "SNIE", "PE", "PES", "REL", "RELIGION",
     "CRE", "KIS", "KISW", "KISWAHILI", "ELCS", "MUS", "MUSIC", "ART", "FA",
+    "LIBRARY", "CPD", "ITORERO",
+}
+
+# Official REB Year 1 Curriculum (each period/week = 10 marks MT + 10 marks EX = 20 TOT)
+# Tuple format: (canonical_code, full_name, section, periods, alias_codes)
+Y1_REB_CURRICULUM: Dict[str, List[Tuple[str, str, str, int, Tuple[str, ...]]]] = {
+    "MSE": [
+        ("MATH", "Mathematics", "core", 7, ("MATH", "MATHEMATICS", "BASIC_MATH")),
+        ("PHY", "Physics", "core", 7, ("PHY", "PHYSICS", "PHYS")),
+        ("BIO", "Biology", "core", 7, ("BIO", "BIOLOGY")),
+        ("CHEM", "Chemistry", "core", 7, ("CHEM", "CHEMISTRY")),
+        ("ENG", "English", "core", 3, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 2, ("KINY", "KINYARWANDA")),
+        ("FR", "French", "core", 2, ("FR", "FRE", "FRENCH")),
+        ("P_E", "Physical Education and Sport", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("GRS", "General and Religious Studies", "core", 1, ("GRS", "G_RELIGIOUS", "REL", "RELIGION")),
+        ("ENT", "Entrepreneurship", "core", 1, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 1, ("ICT",)),
+        ("PET", "Professional Ethics for Teachers", "core", 1, ("PET",)),
+        ("ED_PSYCH", "Educational and Human Developmental Psychology", "core", 1, ("ED_PSYCH", "EHDVP", "PSYCH")),
+        ("TPTL", "Theories and Practice of Teaching and Learning", "core", 2, ("TPTL",)),
+        ("TMP_MATH", "Mathematics Teaching Methods and Practices", "core", 2, ("TMP_MATH", "TMP")),
+        ("TMP_SET", "SET Teaching Methods and Practice", "core", 2, ("TMP_SET",)),
+        ("CREATIVE_ARTS_TMP", "Creative Arts Teaching Methods and Practice", "core", 1, ("CREATIVE_ARTS_TMP", "CREP_FINE_ARTS", "CREP_MUSIC", "CREATIVE_ARTS")),
+        ("SP", "School Practice / Practicum", "core", 1, ("SP", "SCHOOL_ATTACHMENT")),
+        ("LIBRARY", "Library and Resources Room / CPD", "optional", 1, ("LIBRARY", "CPD", "ITORERO")),
+    ],
+    "SSLE": [
+        ("LIT_ENG", "Literature in English", "core", 7, ("LIT_ENG", "LIT", "ENG", "ENGLISH")),
+        ("GEO", "Geography", "core", 7, ("GEO", "GEOGRAPHY")),
+        ("HIST", "History", "core", 7, ("HIST", "HISTORY")),
+        ("FR", "French", "core", 3, ("FR", "FRE", "FRENCH")),
+        ("KISW", "Kiswahili", "core", 3, ("KISW", "KIS", "KISWAHILI")),
+        ("KINY", "Kinyarwanda", "core", 3, ("KINY", "KINYARWANDA")),
+        ("BASIC_MATH", "Basic Mathematics", "core", 3, ("BASIC_MATH", "MATH", "MATHEMATICS")),
+        ("P_E", "Physical Education and Sport", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("GRS", "General and Religious Studies", "core", 1, ("GRS", "G_RELIGIOUS", "REL", "RELIGION")),
+        ("ENT", "Entrepreneurship", "core", 1, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 1, ("ICT",)),
+        ("PET", "Professional Ethics for Teachers", "core", 1, ("PET",)),
+        ("ED_PSYCH", "Educational and Human Developmental Psychology", "core", 1, ("ED_PSYCH", "EHDVP", "PSYCH")),
+        ("TPTL", "Theories and Practice of Teaching and Learning", "core", 2, ("TPTL",)),
+        ("CREATIVE_ARTS", "Creative and Performing Arts", "core", 2, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("TMP_LANG", "Languages Teaching Methods and Practices", "core", 2, ("TMP_LANG", "TMP_KINY", "TMP_ENG", "TMP_FRE", "ELCS")),
+        ("TMP_SOS_REL", "Social Studies and Religious Education TMP", "core", 2, ("TMP_SOS_REL", "TMP_SSRE")),
+        ("CREATIVE_ARTS_TMP", "Creative Arts Teaching Methods and Practice", "core", 1, ("CREATIVE_ARTS_TMP",)),
+        ("SP", "School Practice / Practicum", "core", 1, ("SP", "SCHOOL_ATTACHMENT")),
+        ("LIBRARY", "Library and Resources Room / CPD", "optional", 1, ("LIBRARY", "CPD", "ITORERO")),
+    ],
+    "ECDLPE": [
+        ("ENG", "English", "core", 7, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 7, ("KINY", "KINYARWANDA")),
+        ("FR", "French", "core", 7, ("FR", "FRE", "FRENCH")),
+        ("KISW", "Kiswahili", "core", 3, ("KISW", "KIS", "KISWAHILI")),
+        ("BASIC_MATH", "Basic Mathematics", "core", 3, ("BASIC_MATH", "MATH", "MATHEMATICS")),
+        ("P_E", "Physical Education and Sport", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("GRS", "General and Religious Studies", "core", 1, ("GRS", "G_RELIGIOUS", "REL", "RELIGION")),
+        ("ENT", "Entrepreneurship", "core", 1, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 1, ("ICT",)),
+        ("PET", "Professional Ethics for Teachers", "core", 1, ("PET",)),
+        ("ED_PSYCH", "Educational and Human Developmental Psychology", "core", 1, ("ED_PSYCH", "EHDVP", "PSYCH")),
+        ("TPTL", "Theories and Practice of Teaching and Learning", "core", 2, ("TPTL",)),
+        ("CREATIVE_ARTS", "Creative and Performing Arts", "core", 2, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("LANG_ECD", "Language and Literacy Development in ECD", "core", 2, ("LANG_ECD", "LANGUAGES_DEV_IN_ECD")),
+        ("TMP_MATH", "Mathematics Teaching Methods and Practice", "core", 2, ("TMP_MATH",)),
+        ("TMP_SET", "SET Teaching Methods and Practices", "core", 1, ("TMP_SET",)),
+        ("TMP_PES", "PE and Sports Teaching Methods and Practice", "core", 1, ("TMP_PES",)),
+        ("TMP_LANG", "Languages Teaching Methods and Practices", "core", 1, ("TMP_LANG", "TMP_ENG", "TMP_FRE", "TMP_KINY")),
+        ("CREATIVE_ARTS_TMP", "Creative Arts Teaching Methods and Practice", "core", 2, ("CREATIVE_ARTS_TMP",)),
+        ("TMP_PRE_PRIMARY", "Preprimary Teaching Methods and Practice", "core", 2, ("TMP_PRE_PRIMARY", "PREPRIMARY_TMP")),
+        ("SP", "School Practice / Practicum", "core", 1, ("SP", "SCHOOL_ATTACHMENT")),
+        ("LIBRARY", "Library and Resources Room / CPD", "optional", 1, ("LIBRARY", "CPD", "ITORERO")),
+    ],
+}
+
+# Canonical deduplication for Year 2 & 3 so short-form duplicates never appear alongside full names
+Y23_CANONICAL_NAMES: Dict[str, Tuple[str, str]] = {
+    "FR": ("FR", "French"),
+    "FRE": ("FR", "French"),
+    "P_E": ("P_E", "Physical Education"),
+    "PE": ("P_E", "Physical Education"),
+    "PE_FOR_T": ("P_E", "Physical Education"),
+    "MATH": ("MATH", "Mathematics"),
+    "PHY": ("PHY", "Physics"),
+    "BIO": ("BIO", "Biology"),
+    "CHEM": ("CHEM", "Chemistry"),
+    "ENG": ("ENG", "English"),
+    "KINY": ("KINY", "Kinyarwanda"),
+    "KISW": ("KISW", "Kiswahili"),
+    "ENT": ("ENT", "Entrepreneurship"),
+    "FOE": ("FOE", "Foundations of Education"),
+    "GRS": ("GRS", "General & Religious Studies"),
+    "G_RELIGIOUS": ("GRS", "General & Religious Studies"),
 }
 
 
@@ -119,13 +212,15 @@ class ReportService:
         student_id: Optional[str] = None,
         enrollment_id: Optional[str] = None,
     ) -> ProgressiveReportResponse:
-        # 1. Load class & academic year
+        # 1. Load class, level, combination & academic year
         cls_row = (
             await self.db.execute(
                 text("""
-                    SELECT c.id, c.display_name, ay.label AS academic_year_name, c.academic_year_id
+                    SELECT c.id, c.display_name, ay.label AS academic_year_name, c.academic_year_id,
+                           c.level_id, comb.code AS combination_code
                     FROM acad.classes c
                     JOIN acad.academic_years ay ON ay.id = c.academic_year_id
+                    JOIN acad.combinations comb ON comb.id = c.combination_id
                     WHERE c.id = :cid
                 """),
                 {"cid": class_id},
@@ -163,8 +258,8 @@ class ReportService:
         if not target_enr:
             raise HTTPException(status_code=404, detail="Student enrollment not found in this class")
 
-        # 3. Load subjects that have assessments in this class (or fallback to teacher_assignments)
-        subj_rows = (
+        # 3. Load subjects & map to canonical curriculum (Year 1 REB vs Year 2/3 deduplicated)
+        raw_subj_rows = (
             await self.db.execute(
                 text("""
                     SELECT DISTINCT s.id, s.code, COALESCE(s.name, s.code) AS name, s.category
@@ -179,6 +274,62 @@ class ReportService:
                 {"cid": class_id},
             )
         ).mappings().all()
+
+        # Also load all acad.subjects codes so any assessment subject_id maps cleanly
+        all_subj_codes = {
+            r["id"]: (r["code"] or "").upper()
+            for r in (await self.db.execute(text("SELECT id, code FROM acad.subjects"))).mappings().all()
+        }
+
+        level_id = int(cls_row["level_id"] or 0)
+        comb_raw = (cls_row["combination_code"] or "").upper()
+        comb_y1_key = (
+            "MSE" if comb_raw in ("MSE", "SME") else
+            "SSLE" if comb_raw == "SSLE" else
+            "ECDLPE" if comb_raw in ("ECDLPE", "ECLPE") else
+            None
+        )
+
+        # Map original subject_id -> canonical key & build ordered subj_rows
+        sid_to_canonical: Dict[int, int] = {}
+        subj_rows: List[Dict] = []
+        y1_fixed_max: Dict[int, float] = {}
+
+        if level_id == 1 and comb_y1_key and comb_y1_key in Y1_REB_CURRICULUM:
+            y1_spec = Y1_REB_CURRICULUM[comb_y1_key]
+            alias_to_idx: Dict[str, int] = {}
+            for idx, (c_code, c_name, c_sec, periods, aliases) in enumerate(y1_spec, start=1):
+                canon_id = idx
+                subj_rows.append({
+                    "id": canon_id,
+                    "code": c_code,
+                    "name": c_name,
+                    "category": "OPTIONAL" if c_sec == "optional" else "CORE",
+                })
+                y1_fixed_max[canon_id] = float(periods * 10)
+                for al in aliases:
+                    alias_to_idx[al.upper()] = canon_id
+
+            for orig_sid, orig_code in all_subj_codes.items():
+                if orig_code in alias_to_idx:
+                    sid_to_canonical[orig_sid] = alias_to_idx[orig_code]
+        else:
+            seen_canon: Dict[str, int] = {}
+            for s in raw_subj_rows:
+                orig_sid = s["id"]
+                code_up = (s["code"] or "").upper()
+                canon_code, canon_name = Y23_CANONICAL_NAMES.get(code_up, (code_up, s["name"]))
+                if canon_code in seen_canon:
+                    sid_to_canonical[orig_sid] = seen_canon[canon_code]
+                else:
+                    seen_canon[canon_code] = orig_sid
+                    sid_to_canonical[orig_sid] = orig_sid
+                    subj_rows.append({
+                        "id": orig_sid,
+                        "code": canon_code,
+                        "name": canon_name,
+                        "category": s["category"],
+                    })
 
         # 4. Load all assessments and marks for this class across terms 1, 2, 3
         assess_rows = (
@@ -214,14 +365,15 @@ class ReportService:
             )
         ).mappings().all()
 
-        # Group marks: (enrollment_id, subject_id, term_num, kind_bucket) -> list of (score, max_mark)
-        # kind_bucket is 'EX' if period_kind == 'END_TERM_EXAM' or assessment_type == 'EXAM', else 'TS'
+        # Group marks: (enrollment_id, canonical_subject_id, term_num, kind_bucket) -> list of (score, max_mark)
         grouped: Dict[Tuple[str, int, int, str], List[Tuple[float, float]]] = {}
-        subj_max_ts: Dict[int, float] = {}
-        subj_max_ex: Dict[int, float] = {}
+        subj_max_ts: Dict[int, float] = dict(y1_fixed_max)
+        subj_max_ex: Dict[int, float] = dict(y1_fixed_max)
 
         for a in assess_rows:
-            sid = a["subject_id"]
+            sid = sid_to_canonical.get(a["subject_id"], a["subject_id"])
+            if sid in y1_fixed_max:
+                continue
             is_exam = (a["period_kind"] == "END_TERM_EXAM") or (a["assessment_type"] == "EXAM")
             mmax = float(a["max_mark"] or 0)
             if is_exam:
@@ -235,7 +387,7 @@ class ReportService:
             am = assess_meta.get(mr["assessment_id"])
             if not am:
                 continue
-            sid = am["subject_id"]
+            sid = sid_to_canonical.get(am["subject_id"], am["subject_id"])
             tnum = int(am["term_num"] or 1)
             is_exam = (am["period_kind"] == "END_TERM_EXAM") or (am["assessment_type"] == "EXAM")
             bucket = "EX" if is_exam else "TS"
@@ -250,12 +402,20 @@ class ReportService:
 
             ts_val: Optional[float] = None
             if ts_list:
-                # Average periodic marks in that term so it aligns with max_ts
-                ts_val = round(sum(s for s, _ in ts_list) / len(ts_list), 1)
+                # Scale each periodic mark to max_ts if assessment max differs, then average
+                scaled_ts = [
+                    (sc / mx * max_ts) if (mx > 0 and mx != max_ts) else sc
+                    for sc, mx in ts_list
+                ]
+                ts_val = round(sum(scaled_ts) / len(scaled_ts), 1)
 
             ex_val: Optional[float] = None
             if ex_list:
-                ex_val = round(sum(s for s, _ in ex_list) / len(ex_list), 1)
+                scaled_ex = [
+                    (sc / mx * max_ex) if (mx > 0 and mx != max_ex) else sc
+                    for sc, mx in ex_list
+                ]
+                ex_val = round(sum(scaled_ex) / len(scaled_ex), 1)
 
             if ts_val is None and ex_val is None:
                 return TermMarkCell(ts=None, ex=None, tot=None, gr="-"), 0.0
