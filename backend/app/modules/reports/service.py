@@ -94,7 +94,88 @@ Y1_REB_CURRICULUM: Dict[str, List[Tuple[str, str, str, int, Tuple[str, ...]]]] =
     ],
 }
 
-# Canonical deduplication for Year 2 & 3 so short-form duplicates never appear alongside full names
+# Official REB Year 2 & Year 3 Curriculum (ignoring Y1 column; periods/week * 10 MT + periods/week * 10 EX)
+# Tuple format: (canonical_code, full_name, section, periods, alias_codes)
+Y23_REB_CURRICULUM: Dict[str, List[Tuple[str, str, str, int, Tuple[str, ...]]]] = {
+    "SSE": [
+        ("FOE", "Foundations of Education", "core", 5, ("FOE", "FOUNDATION_OF_EDUCATION")),
+        ("GEO", "Geography", "core", 5, ("GEO", "GEOGRAPHY")),
+        ("HIST", "History", "core", 5, ("HIST", "HISTORY")),
+        ("ECON", "Economics", "core", 5, ("ECON", "ECONOMICS")),
+        ("REL", "Religious Education", "core", 3, ("REL", "RELIGION", "GRS", "G_RELIGIOUS")),
+        ("CREATIVE_ARTS", "Creative Performance", "core", 4, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("P_E", "Physical Education", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("ENG", "English", "core", 4, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 2, ("KINY", "KINYARWANDA")),
+        ("INT_SC", "Integrated Science", "core", 1, ("INT_SC", "INT_SC_BIO", "INT_SC_CHEM", "INT_SC_PHY")),
+        ("MATH", "Mathematics", "core", 3, ("MATH", "MATHEMATICS", "BASIC_MATH")),
+        ("FR", "French", "core", 2, ("FR", "FRE", "FRENCH")),
+        ("ENT", "Entrepreneurship", "core", 2, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 2, ("ICT",)),
+        ("TMP", "Teaching Methods and Practice (TMP)", "core", 4, ("TMP", "TMP_SOS_REL", "TMP_SSRE", "SP")),
+        ("SNIE", "Special Needs and Inclusive Education (SN&IE)", "core", 2, ("SNIE", "SNE")),
+        ("KISW", "Kiswahili", "core", 1, ("KISW", "KIS", "KISWAHILI")),
+        ("ITORERO", "Co-curricular activities", "optional", 1, ("ITORERO", "LIBRARY", "CPD")),
+    ],
+    "ECLPE": [
+        ("FOE", "Foundations of Education", "core", 6, ("FOE", "FOUNDATION_OF_EDUCATION")),
+        ("ENG", "English", "core", 5, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 5, ("KINY", "KINYARWANDA")),
+        ("MATH", "Mathematics", "core", 3, ("MATH", "MATHEMATICS", "BASIC_MATH")),
+        ("INT_SC", "Integrated Science", "core", 4, ("INT_SC", "INT_SC_BIO", "INT_SC_CHEM", "INT_SC_PHY")),
+        ("SOS", "Social Studies", "core", 4, ("SOS", "SOCIAL_STUDIES")),
+        ("CREATIVE_ARTS", "Creative Performance (Music and Fine Arts)", "core", 4, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("P_E", "Physical Education", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("ENT", "Entrepreneurship", "core", 2, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 2, ("ICT",)),
+        ("TMP", "Teaching Methods and Practice (TMP)", "core", 7, ("TMP", "TMP_PRE_PRIMARY", "PREPRIMARY_TMP", "TMP_MATH", "TMP_SET", "TMP_LANG", "TMP_KINY", "TMP_ENG", "TMP_FRE", "TMP_PES", "SP")),
+        ("SNIE", "Special Needs Education (SNE)", "core", 2, ("SNIE", "SNE")),
+        ("REL", "Religious Education", "core", 1, ("REL", "RELIGION", "GRS", "G_RELIGIOUS")),
+        ("FR", "French", "core", 4, ("FR", "FRE", "FRENCH")),
+        ("KISW", "Kiswahili", "core", 1, ("KISW", "KIS", "KISWAHILI")),
+        ("ITORERO", "Co-Curricular", "optional", 1, ("ITORERO", "LIBRARY", "CPD")),
+    ],
+    "LE": [
+        ("FOE", "Foundations of Education", "core", 5, ("FOE", "FOUNDATION_OF_EDUCATION")),
+        ("FR", "French", "core", 7, ("FR", "FRE", "FRENCH")),
+        ("ENG", "English", "core", 7, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 6, ("KINY", "KINYARWANDA")),
+        ("CREATIVE_ARTS", "Creative Performance (Music & Fine Arts)", "core", 4, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("P_E", "Physical Education", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("INT_SC", "Integrated Science", "core", 1, ("INT_SC", "INT_SC_BIO", "INT_SC_CHEM", "INT_SC_PHY")),
+        ("MATH", "Mathematics", "core", 2, ("MATH", "MATHEMATICS", "BASIC_MATH")),
+        ("KISW", "Kiswahili", "core", 5, ("KISW", "KIS", "KISWAHILI")),
+        ("ENT", "Entrepreneurship", "core", 2, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 2, ("ICT",)),
+        ("TMP", "Teaching Methods and Practice (TMP)", "core", 4, ("TMP", "TMP_LANG", "TMP_KINY", "TMP_ENG", "TMP_FRE", "SP")),
+        ("SNIE", "Special Needs Education (SNE)", "core", 2, ("SNIE", "SNE")),
+        ("REL", "Religious Education", "core", 1, ("REL", "RELIGION", "GRS", "G_RELIGIOUS")),
+        ("SOS", "Social Studies", "core", 2, ("SOS", "SOCIAL_STUDIES")),
+        ("ITORERO", "Co-Curricular activities", "optional", 1, ("ITORERO", "LIBRARY", "CPD")),
+    ],
+    "SME": [
+        ("FOE", "Foundations of Education", "core", 5, ("FOE", "FOUNDATION_OF_EDUCATION")),
+        ("MATH", "Mathematics", "core", 6, ("MATH", "MATHEMATICS", "BASIC_MATH")),
+        ("CHEM", "Chemistry", "core", 5, ("CHEM", "CHEMISTRY")),
+        ("BIO", "Biology", "core", 5, ("BIO", "BIOLOGY")),
+        ("PHY", "Physics", "core", 5, ("PHY", "PHYSICS", "PHYS")),
+        ("ENG", "English", "core", 4, ("ENG", "ENGLISH", "ELCS")),
+        ("KINY", "Kinyarwanda", "core", 2, ("KINY", "KINYARWANDA")),
+        ("CREATIVE_ARTS", "Creative Performance (Music & Fine Arts)", "core", 2, ("CREATIVE_ARTS", "CREP_FINE_ARTS", "CREP_MUSIC")),
+        ("P_E", "Physical Education", "core", 1, ("P_E", "PE", "PES", "PE_FOR_T")),
+        ("FR", "French", "core", 2, ("FR", "FRE", "FRENCH")),
+        ("ENT", "Entrepreneurship", "core", 2, ("ENT", "ENTREPRENEURSHIP")),
+        ("ICT", "ICT", "core", 2, ("ICT",)),
+        ("TMP", "Teaching Methods and Practice (TMP)", "core", 4, ("TMP", "TMP_MATH", "TMP_SET", "SP")),
+        ("SNIE", "Special Needs Education (SNE)", "core", 2, ("SNIE", "SNE")),
+        ("REL", "Religious Education", "core", 1, ("REL", "RELIGION", "GRS", "G_RELIGIOUS")),
+        ("KISW", "Kiswahili", "core", 1, ("KISW", "KIS", "KISWAHILI")),
+        ("SOS", "Social Studies", "core", 2, ("SOS", "SOCIAL_STUDIES")),
+        ("ITORERO", "Co-Curricular", "optional", 1, ("ITORERO", "LIBRARY", "CPD")),
+    ],
+}
+
+# Canonical deduplication fallback for any other classes
 Y23_CANONICAL_NAMES: Dict[str, Tuple[str, str]] = {
     "FR": ("FR", "French"),
     "FRE": ("FR", "French"),
@@ -305,6 +386,24 @@ class ReportService:
                     "code": c_code,
                     "name": c_name,
                     "category": c_sec,
+                })
+                y1_fixed_max[canon_id] = float(periods * 10)
+                for al in aliases:
+                    alias_to_idx[al.upper()] = canon_id
+
+            for orig_sid, orig_code in all_subj_codes.items():
+                if orig_code in alias_to_idx:
+                    sid_to_canonical[orig_sid] = alias_to_idx[orig_code]
+        elif level_id in (2, 3) and comb_raw in Y23_REB_CURRICULUM:
+            y23_spec = Y23_REB_CURRICULUM[comb_raw]
+            alias_to_idx = {}
+            for idx, (c_code, c_name, c_sec, periods, aliases) in enumerate(y23_spec, start=1):
+                canon_id = idx
+                subj_rows.append({
+                    "id": canon_id,
+                    "code": c_code,
+                    "name": c_name,
+                    "category": "OPTIONAL" if c_sec == "optional" else "CORE",
                 })
                 y1_fixed_max[canon_id] = float(periods * 10)
                 for al in aliases:

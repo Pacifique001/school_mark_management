@@ -906,9 +906,8 @@ export const DashboardPage: React.FC = () => {
                 {myAssignments.map((a) => (
                   <div key={a.id} className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 flex flex-col justify-between gap-3">
                     <div>
-                      <div className="text-xs font-mono font-bold text-emerald-700">{a.subject_code}</div>
+                      <div className="text-xs font-bold text-emerald-700">{a.subject_name || a.subject_code}</div>
                       <div className="font-bold text-sm text-slate-900">{a.class_name}</div>
-                      {a.subject_name && <div className="text-xs text-slate-500">{a.subject_name}</div>}
                     </div>
                     <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
                       <button
@@ -1037,8 +1036,7 @@ export const DashboardPage: React.FC = () => {
                         <tr key={a.id} className="hover:bg-slate-50">
                           <td className="py-2.5 px-3 font-semibold text-slate-800">{a.class_code}</td>
                           <td className="py-2.5 px-3">
-                            <div className="font-semibold text-slate-800">{a.subject_code}</div>
-                            {a.subject_name && <div className="text-[11px] text-slate-500">{a.subject_name}</div>}
+                            <div className="font-semibold text-slate-800">{a.subject_name || a.subject_code}</div>
                           </td>
                           <td className="py-2.5 px-3 text-slate-700">
                             {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
@@ -1332,8 +1330,7 @@ export const DashboardPage: React.FC = () => {
                     {dosAssessments.map((a) => (
                       <tr key={a.id} className="hover:bg-slate-50">
                         <td className="py-2.5 px-3">
-                          <div className="font-semibold text-slate-800">{a.subject_code}</div>
-                          {a.subject_name && <div className="text-[11px] text-slate-500">{a.subject_name}</div>}
+                          <div className="font-semibold text-slate-800">{a.subject_name || a.subject_code}</div>
                         </td>
                         <td className="py-2.5 px-3 text-slate-700">
                           {a.assessment_name} <span className="text-slate-400">(/ {a.max_mark})</span>
@@ -1932,7 +1929,7 @@ export const DashboardPage: React.FC = () => {
                   className="w-full text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white"
                 >
                   {allSubjects.map((s) => (
-                    <option key={s.id} value={s.id}>{s.code} {s.name ? `— ${s.name}` : ''}</option>
+                    <option key={s.id} value={s.id}>{s.name || s.code}</option>
                   ))}
                 </select>
               </div>
@@ -1997,8 +1994,7 @@ export const DashboardPage: React.FC = () => {
                     <div>
                       <span className="font-bold text-slate-900">{a.class_name}</span>
                       <span className="mx-1.5 text-slate-400">•</span>
-                      <span className="font-semibold text-purple-800">{a.subject_code}</span>
-                      {a.subject_name && <span className="text-slate-500 ml-1">({a.subject_name})</span>}
+                      <span className="font-semibold text-purple-800">{a.subject_name || a.subject_code}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <select
