@@ -76,7 +76,7 @@ class AnalyticsService:
                    END) AS submitted
             FROM acad.classes c
             LEFT JOIN people.teacher_assignments ta ON ta.class_id = c.id
-            LEFT JOIN assess.assessments a ON a.class_section_id = c.id AND a.subject_id = ta.subject_id
+            LEFT JOIN assess.assessments a ON a.class_id = c.id AND a.subject_id = ta.subject_id
             GROUP BY c.id, c.display_name, c.level_id
             ORDER BY c.level_id, c.display_name
         """))

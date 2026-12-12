@@ -24,6 +24,7 @@ import {
   Save,
   Trash2,
   ArrowRightLeft,
+  Printer,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -654,6 +655,133 @@ export const DashboardPage: React.FC = () => {
     }
   };
 
+  const handlePrintPeriodicReport = async (classId: string, classCode: string) => {
+    setCtActionMsg(null);
+    try {
+      const data = await apiRequest<{
+        class_name: string;
+        class_teacher_name: string;
+        assessments: Array<{
+          id: string;
+          subject_code: string;
+          subject_name: string;
+          assessment_name: string;
+          max_mark: number;
+          state: string;
+        }>;
+        students: Array<{
+          rank: number;
+          admission_no: string;
+          full_name: string;
+          marks: Record<string, number | string | null>;
+          total_obtained: number | null;
+          total_max: number | null;
+          percentage: number | null;
+        }>;
+      }>(`/workflow/class-teacher/classes/${classId}/periodic-report`);
+
+      const esc = (s: unknown) =>
+        String(s ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+
+      const assessCols = data.assessments || [];
+      const headerCols = assessCols
+        .map((a) => `<th>${esc(a.subject_name)}<br/><small>${esc(a.assessment_name)} (/${a.max_mark})</small></th>`)
+        .join('');
+
+      const rowsHtml = (data.students || [])
+        .map((st) => {
+          const markCells = assessCols
+            .map((a) => {
+              const v = st.marks?.[a.id];
+              return `<td class="num">${v === null || v === undefined ? '—' : esc(v)}</td>`;
+            })
+            .join('');
+          return `
+            <tr>
+              <td class="num"><strong>${st.rank}</strong></td>
+              <td>${esc(st.admission_no || '—')}</td>
+              <td>${esc(st.full_name)}</td>
+              ${markCells}
+              <td class="num"><strong>${st.total_obtained !== null ? st.total_obtained : '—'}</strong></td>
+              <td class="num">${st.total_max !== null ? st.total_max : '—'}</td>
+              <td class="num"><strong>${st.percentage !== null ? `${st.percentage}%` : '—'}</strong></td>
+            </tr>
+          `;
+        })
+        .join('');
+
+      const win = window.open('', '_blank', 'width=1100,height=800');
+      if (!win) {
+        setCtActionMsg('Please allow pop-ups to print the periodic report.');
+        return;
+      }
+
+      win.document.open();
+      win.document.write(`
+        <!doctype html>
+        <html>
+          <head>
+            <meta charset="utf-8" />
+            <title>${esc(data.class_name || classCode)} - Periodic Report (Ranked High to Low)</title>
+            <style>
+              @page { size: A4 landscape; margin: 12mm; }
+              body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; margin: 0; padding: 16px; font-size: 11px; }
+              .hdr { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #0f4c5c; padding-bottom: 8px; margin-bottom: 12px; }
+              .hdr h1 { margin: 0; font-size: 16px; color: #0f4c5c; }
+              .hdr p { margin: 2px 0 0; font-size: 11px; color: #475569; }
+              table { width: 100%; border-collapse: collapse; }
+              th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; }
+              th { background: #0f4c5c; color: #ffffff; font-size: 10px; text-align: center; }
+              th small { font-weight: normal; opacity: 0.9; }
+              td.num { text-align: center; }
+              tr:nth-child(even) { background: #f8fafc; }
+              .no-print { margin-bottom: 10px; }
+              @media print { .no-print { display: none; } body { padding: 0; } }
+            </style>
+          </head>
+          <body>
+            <div class="no-print">
+              <button onclick="window.print()" style="padding:6px 14px;background:#0f4c5c;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">Print Report</button>
+            </div>
+            <div class="hdr">
+              <div>
+                <h1>TTC SAVE (Code: 221311) — Class Periodic Marks Report</h1>
+                <p>Class: <strong>${esc(data.class_name || classCode)}</strong> &nbsp;|&nbsp; Class Teacher: <strong>${esc(data.class_teacher_name)}</strong> &nbsp;|&nbsp; Sorted: Highest Marks to Lowest</p>
+              </div>
+              <div>
+                <p>Total Students: <strong>${(data.students || []).length}</strong></p>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Student Code</th>
+                  <th>Student Name</th>
+                  ${headerCols}
+                  <th>Total Obtained</th>
+                  <th>Total Max</th>
+                  <th>Percentage</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml || '<tr><td colspan="6" style="text-align:center;">No students or marks recorded yet.</td></tr>'}
+              </tbody>
+            </table>
+            <script>window.onload = () => { setTimeout(() => window.print(), 250); };</script>
+          </body>
+        </html>
+      `);
+      win.document.close();
+    } catch (err: any) {
+      setCtActionMsg(err.message || 'Failed to load periodic report for printing.');
+    }
+  };
+
   const handleViewClassStudents = async (a: MyAssignment) => {
     setSelectedClassForStudents({ className: a.class_name, subjectCode: a.subject_code });
     setLoadingStudents(true);
@@ -991,15 +1119,24 @@ export const DashboardPage: React.FC = () => {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   {ctClasses.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => handleDownloadClassMarksExcel(c.id, c.code)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
-                    >
-                      <FileSpreadsheet className="w-3.5 h-3.5" />
-                      <span>Download {c.code} Marks (.xlsx)</span>
-                    </button>
+                    <React.Fragment key={c.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleDownloadClassMarksExcel(c.id, c.code)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold shadow-xs transition-colors"
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        <span>Download {c.code} Marks (.xlsx)</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePrintPeriodicReport(c.id, c.code)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition-colors"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>Print {c.code} Periodic Report</span>
+                      </button>
+                    </React.Fragment>
                   ))}
                   <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold">
                     {ctAssessments.filter((a) => a.state === 'SUBMITTED').length} Pending Review

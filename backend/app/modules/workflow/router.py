@@ -186,6 +186,24 @@ async def dos_request_change(
         comment=body.comment or "Change requested by DOS due to student claim / discrepancy",
     )
 
+@router.get("/class-teacher/classes/{class_id}/periodic-report", response_model=Dict[str, Any])
+async def get_class_teacher_periodic_report(
+    class_id: int,
+    term_id: Optional[int] = Query(None),
+    period_id: Optional[int] = Query(None),
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    return await service.get_class_teacher_periodic_report(
+        class_id=class_id,
+        user_id=uid,
+        user_roles=roles,
+        term_id=term_id,
+        period_id=period_id,
+    )
+
 @router.get("/class-teacher/classes/{class_id}/marks-excel")
 async def download_class_teacher_marks_excel(
     class_id: int,

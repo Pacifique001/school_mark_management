@@ -441,6 +441,7 @@ class ReportService:
                     JOIN acad.terms t ON t.id = a.term_id
                     LEFT JOIN acad.assessment_periods ap ON ap.id = a.assessment_period_id
                     WHERE a.class_id = :cid AND a.subject_id IS NOT NULL
+                      AND a.state IN ('VERIFIED', 'APPROVED', 'PUBLISHED')
                       AND (a.counts_in_total = true OR a.origin = 'TEMPLATE' OR ap.kind IN ('PERIODIC', 'END_TERM_EXAM'))
                 """),
                 {"cid": class_id},
@@ -458,7 +459,7 @@ class ReportService:
                            m.score
                     FROM assess.marks m
                     JOIN assess.assessments a ON a.id = m.assessment_id
-                    WHERE a.class_id = :cid AND m.flag = 'PRESENT' AND m.score IS NOT NULL
+                    WHERE a.class_id = :cid AND a.state IN ('VERIFIED', 'APPROVED', 'PUBLISHED') AND m.flag = 'PRESENT' AND m.score IS NOT NULL
                 """),
                 {"cid": class_id},
             )
@@ -473,7 +474,9 @@ class ReportService:
             sid = sid_to_canonical.get(a["subject_id"], a["subject_id"])
             if sid in y1_fixed_max:
                 continue
-            is_exam = (a["period_kind"] == "END_TERM_EXAM") or (a["assessment_type"] == "EXAM")
+            is_exam = (a["assessment_type"] == "EXAM") or (
+                a["period_kind"] == "END_TERM_EXAM" and a["assessment_type"] not in ("QUIZ", "TEST")
+            )
             mmax = float(a["max_mark"] or 0)
             if is_exam:
                 if mmax > subj_max_ex.get(sid, 0):
@@ -488,7 +491,9 @@ class ReportService:
                 continue
             sid = sid_to_canonical.get(am["subject_id"], am["subject_id"])
             tnum = int(am["term_num"] or 1)
-            is_exam = (am["period_kind"] == "END_TERM_EXAM") or (am["assessment_type"] == "EXAM")
+            is_exam = (am["assessment_type"] == "EXAM") or (
+                am["period_kind"] == "END_TERM_EXAM" and am["assessment_type"] not in ("QUIZ", "TEST")
+            )
             bucket = "EX" if is_exam else "TS"
             grouped.setdefault((mr["enrollment_id"], sid, tnum, bucket), []).append(
                 (float(mr["score"]), float(am["max_mark"] or 0))

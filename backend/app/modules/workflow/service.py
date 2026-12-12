@@ -23,7 +23,7 @@ class WorkflowService:
 
     async def _get_assessment(self, assessment_id: uuid.UUID) -> Dict:
         stmt = text("""
-            SELECT id, class_section_id, subject_id, name, state, row_version
+            SELECT id, class_id AS class_section_id, subject_id, title AS name, state, row_version
             FROM assess.assessments
             WHERE id = :id
         """)
@@ -43,7 +43,7 @@ class WorkflowService:
     ):
         stmt = text("""
             INSERT INTO assess.approvals (
-                assessment_id, from_state, to_state, changed_by, comment, created_at
+                assessment_id, from_state, to_state, actor_id, note, acted_at
             ) VALUES (
                 :aid, :from_s, :to_s, :uid, :comment, NOW()
             )
@@ -104,9 +104,9 @@ class WorkflowService:
         # Update assessment state
         update_stmt = text("""
             UPDATE assess.assessments
-            SET state = :state, updated_at = NOW()
+            SET state = :state
             WHERE id = :id
-            RETURNING id, name, state, row_version
+            RETURNING id, title AS name, state, row_version
         """)
         res = await self.db.execute(update_stmt, {"id": assessment_id, "state": target_state})
         row = res.mappings().one()
@@ -149,9 +149,9 @@ class WorkflowService:
 
         update_stmt = text("""
             UPDATE assess.assessments
-            SET state = 'DRAFT', row_version = :version, updated_at = NOW()
+            SET state = 'DRAFT', row_version = :version
             WHERE id = :id
-            RETURNING id, name, state, row_version
+            RETURNING id, title AS name, state, row_version
         """)
         res = await self.db.execute(update_stmt, {"id": assessment_id, "version": new_version})
         row = res.mappings().one()
@@ -174,11 +174,12 @@ class WorkflowService:
     async def get_history(self, assessment_id: uuid.UUID) -> List[Dict]:
         stmt = text("""
             SELECT a.id, a.assessment_id, a.class_id, a.from_state, a.to_state,
-                   a.changed_by, u.full_name AS changer_name, a.comment, a.created_at
+                   a.actor_id AS changed_by, u.full_name AS changer_name,
+                   a.note AS comment, a.acted_at AS created_at
             FROM assess.approvals a
-            JOIN iam.users u ON u.id = a.changed_by
+            JOIN iam.users u ON u.id = a.actor_id
             WHERE a.assessment_id = :aid
-            ORDER BY a.created_at DESC
+            ORDER BY a.acted_at DESC
         """)
         res = await self.db.execute(stmt, {"aid": assessment_id})
         return [dict(r) for r in res.mappings().all()]
@@ -219,23 +220,24 @@ class WorkflowService:
 
         class_ids = [int(c["id"]) for c in classes]
         stmt = text("""
-            SELECT a.id, a.class_section_id, c.display_name AS class_code, c.display_name AS class_name,
+            SELECT a.id, a.class_id AS class_section_id, c.display_name AS class_code, c.display_name AS class_name,
                    a.subject_id, s.code AS subject_code, s.name AS subject_name,
-                   a.term_id, t.name AS term_name,
-                   a.name AS assessment_name, a.category, a.max_mark, a.state, a.updated_at,
+                   a.term_id, t.label AS term_name,
+                   a.title AS assessment_name, a.assessment_type::text AS category, a.max_mark, a.state,
+                   COALESCE(a.submitted_at, a.created_at) AS updated_at,
                    u.full_name AS teacher_name,
                    (SELECT COUNT(*) FROM people.enrollments e
-                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE') AS enrolled_count,
+                    WHERE e.class_id = a.class_id AND e.status = 'ACTIVE') AS enrolled_count,
                    (SELECT COUNT(*) FROM people.enrollments e
                     JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = a.id
-                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE'
-                      AND (m.is_absent = true OR m.raw_mark IS NOT NULL)) AS marks_entered_count
+                    WHERE e.class_id = a.class_id AND e.status = 'ACTIVE'
+                      AND (m.flag IN ('ABSENT', 'EXCUSED') OR m.score IS NOT NULL)) AS marks_entered_count
             FROM assess.assessments a
-            JOIN acad.classes c ON c.id = a.class_section_id
+            JOIN acad.classes c ON c.id = a.class_id
             JOIN acad.subjects s ON s.id = a.subject_id
             LEFT JOIN acad.terms t ON t.id = a.term_id
             LEFT JOIN iam.users u ON u.id = a.created_by
-            WHERE a.class_section_id = ANY(:cids)
+            WHERE a.class_id = ANY(:cids)
             ORDER BY
                 CASE a.state
                     WHEN 'SUBMITTED' THEN 1
@@ -244,7 +246,7 @@ class WorkflowService:
                     WHEN 'DRAFT' THEN 4
                     ELSE 5
                 END,
-                c.display_name, s.name, a.updated_at DESC
+                c.display_name, s.name, COALESCE(a.submitted_at, a.created_at) DESC
         """)
         res = await self.db.execute(stmt, {"cids": class_ids})
         assessments = []
@@ -301,7 +303,7 @@ class WorkflowService:
             LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
             WHERE e.class_id = :cid
               AND e.status = 'ACTIVE'
-              AND (m.id IS NULL OR (m.is_absent = false AND m.raw_mark IS NULL))
+              AND (m.enrollment_id IS NULL OR (m.flag = 'PRESENT' AND m.score IS NULL))
             ORDER BY st.full_name
         """)
         missing_res = await self.db.execute(
@@ -319,9 +321,9 @@ class WorkflowService:
         res = await self.db.execute(
             text("""
                 UPDATE assess.assessments
-                SET state = 'UNDER_REVIEW', updated_at = NOW()
+                SET state = 'UNDER_REVIEW'
                 WHERE id = :id
-                RETURNING id, name, state, row_version
+                RETURNING id, title AS name, state, row_version
             """),
             {"id": assessment_id},
         )
@@ -360,9 +362,9 @@ class WorkflowService:
         res = await self.db.execute(
             text("""
                 UPDATE assess.assessments
-                SET state = 'RETURNED', updated_at = NOW()
+                SET state = 'RETURNED'
                 WHERE id = :id
-                RETURNING id, name, state, row_version
+                RETURNING id, title AS name, state, row_version
             """),
             {"id": assessment_id},
         )
@@ -401,24 +403,25 @@ class WorkflowService:
             for r in cls_res.mappings().all()
         ]
 
-        where_clause = "WHERE a.class_section_id = :cid" if class_id is not None else ""
+        where_clause = "WHERE a.class_id = :cid" if class_id is not None else ""
         params = {"cid": class_id} if class_id is not None else {}
 
         stmt = text(f"""
-            SELECT a.id, a.class_section_id, c.display_name AS class_name,
+            SELECT a.id, a.class_id AS class_section_id, c.display_name AS class_name,
                    a.subject_id, s.code AS subject_code, s.name AS subject_name,
-                   a.term_id, t.name AS term_name,
-                   a.name AS assessment_name, a.category, a.max_mark, a.state, a.updated_at,
+                   a.term_id, t.label AS term_name,
+                   a.title AS assessment_name, a.assessment_type::text AS category, a.max_mark, a.state,
+                   COALESCE(a.submitted_at, a.created_at) AS updated_at,
                    u.full_name AS teacher_name,
                    ctu.full_name AS class_teacher_name,
                    (SELECT COUNT(*) FROM people.enrollments e
-                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE') AS enrolled_count,
+                    WHERE e.class_id = a.class_id AND e.status = 'ACTIVE') AS enrolled_count,
                    (SELECT COUNT(*) FROM people.enrollments e
                     JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = a.id
-                    WHERE e.class_id = a.class_section_id AND e.status = 'ACTIVE'
-                      AND (m.is_absent = true OR m.raw_mark IS NOT NULL)) AS marks_entered_count
+                    WHERE e.class_id = a.class_id AND e.status = 'ACTIVE'
+                      AND (m.flag IN ('ABSENT', 'EXCUSED') OR m.score IS NOT NULL)) AS marks_entered_count
             FROM assess.assessments a
-            JOIN acad.classes c ON c.id = a.class_section_id
+            JOIN acad.classes c ON c.id = a.class_id
             JOIN acad.subjects s ON s.id = a.subject_id
             LEFT JOIN acad.terms t ON t.id = a.term_id
             LEFT JOIN iam.users u ON u.id = a.created_by
@@ -436,7 +439,7 @@ class WorkflowService:
                     WHEN 'RETURNED' THEN 6
                     ELSE 7
                 END,
-                s.code, a.updated_at DESC
+                s.code, COALESCE(a.submitted_at, a.created_at) DESC
         """)
         res = await self.db.execute(stmt, params)
         assessments = []
@@ -459,11 +462,11 @@ class WorkflowService:
     async def get_dos_assessment_marks(self, assessment_id: uuid.UUID) -> Dict:
         a_res = await self.db.execute(
             text("""
-                SELECT a.id, a.class_section_id, c.display_name AS class_name,
+                SELECT a.id, a.class_id AS class_section_id, c.display_name AS class_name,
                        s.code AS subject_code, s.name AS subject_name,
-                       a.name AS assessment_name, a.max_mark, a.state
+                       a.title AS assessment_name, a.max_mark, a.state
                 FROM assess.assessments a
-                JOIN acad.classes c ON c.id = a.class_section_id
+                JOIN acad.classes c ON c.id = a.class_id
                 JOIN acad.subjects s ON s.id = a.subject_id
                 WHERE a.id = :aid
             """),
@@ -476,7 +479,9 @@ class WorkflowService:
         m_res = await self.db.execute(
             text("""
                 SELECT st.id AS student_id, st.admission_no, st.full_name,
-                       m.raw_mark, m.is_absent, m.comment
+                       m.score AS raw_mark,
+                       (m.flag IN ('ABSENT', 'EXCUSED')) AS is_absent,
+                       m.comment
                 FROM people.enrollments e
                 JOIN people.students st ON st.id = e.student_id
                 LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
@@ -530,9 +535,9 @@ class WorkflowService:
         res = await self.db.execute(
             text("""
                 UPDATE assess.assessments
-                SET state = 'RETURNED', row_version = :ver, updated_at = NOW()
+                SET state = 'RETURNED', row_version = :ver
                 WHERE id = :id
-                RETURNING id, name, state, row_version
+                RETURNING id, title AS name, state, row_version
             """),
             {"id": assessment_id, "ver": new_version},
         )
@@ -551,18 +556,14 @@ class WorkflowService:
         await self.db.commit()
         return dict(row)
 
-    async def export_class_teacher_marks_excel(
+    async def _build_class_periodic_marks_data(
         self,
         class_id: int,
         user_id: str,
         user_roles: List[str],
         term_id: Optional[int] = None,
         period_id: Optional[int] = None,
-    ) -> tuple[bytes, str]:
-        import io
-        import openpyxl
-        from openpyxl.styles import Font, PatternFill, Alignment
-
+    ) -> Dict:
         uid = uuid.UUID(user_id) if isinstance(user_id, str) else user_id
         await self._verify_class_teacher_access(class_id, uid, user_roles)
 
@@ -597,13 +598,13 @@ class WorkflowService:
             ).mappings().all()
         ]
 
-        filters = ["a.class_section_id = :cid"]
+        filters = ["a.class_id = :cid"]
         params: Dict = {"cid": class_id}
         if term_id is not None:
             filters.append("a.term_id = :tid")
             params["tid"] = term_id
         if period_id is not None:
-            filters.append("a.period_id = :pid")
+            filters.append("a.assessment_period_id = :pid")
             params["pid"] = period_id
         where_sql = " AND ".join(filters)
 
@@ -612,12 +613,13 @@ class WorkflowService:
             for r in (
                 await self.db.execute(
                     text(f"""
-                        SELECT a.id, s.code AS subject_code, a.name AS assessment_name,
+                        SELECT a.id, s.code AS subject_code, s.name AS subject_name,
+                               a.title AS assessment_name, a.assessment_type::text AS category,
                                a.max_mark, a.state
                         FROM assess.assessments a
                         JOIN acad.subjects s ON s.id = a.subject_id
                         WHERE {where_sql}
-                        ORDER BY s.code, a.created_at, a.name
+                        ORDER BY s.code, a.created_at, a.title
                     """),
                     params,
                 )
@@ -630,7 +632,9 @@ class WorkflowService:
             m_rows = (
                 await self.db.execute(
                     text("""
-                        SELECT m.assessment_id, m.enrollment_id, m.raw_mark, m.is_absent
+                        SELECT m.assessment_id, m.enrollment_id,
+                               m.score AS raw_mark,
+                               (m.flag IN ('ABSENT', 'EXCUSED')) AS is_absent
                         FROM assess.marks m
                         WHERE m.assessment_id = ANY(:aids)
                     """),
@@ -640,21 +644,117 @@ class WorkflowService:
             for r in m_rows:
                 marks_map[(r["assessment_id"], r["enrollment_id"])] = dict(r)
 
+        ranked_rows = []
+        for st in students:
+            marks_by_assessment: Dict[str, Any] = {}
+            tot_obt = 0.0
+            tot_max = 0.0
+            for a in assessments:
+                m = marks_map.get((a["id"], st["enrollment_id"]))
+                max_m = float(a["max_mark"] or 0)
+                aid_str = str(a["id"])
+                if not m:
+                    marks_by_assessment[aid_str] = None
+                elif m["is_absent"]:
+                    marks_by_assessment[aid_str] = "ABS"
+                elif m["raw_mark"] is not None:
+                    val = float(m["raw_mark"])
+                    marks_by_assessment[aid_str] = val
+                    tot_obt += val
+                    tot_max += max_m
+                else:
+                    marks_by_assessment[aid_str] = None
+            pct = round((tot_obt / tot_max) * 100.0, 1) if tot_max > 0 else 0.0
+            ranked_rows.append({
+                "admission_no": st["admission_no"] or "",
+                "full_name": st["full_name"],
+                "marks": marks_by_assessment,
+                "total_obtained": round(tot_obt, 2) if tot_max > 0 else None,
+                "total_max": round(tot_max, 2) if tot_max > 0 else None,
+                "percentage": pct if tot_max > 0 else None,
+                "_sort_obt": tot_obt if tot_max > 0 else -1.0,
+                "_sort_pct": pct if tot_max > 0 else -1.0,
+            })
+
+        # Sort highest marks to lowest marks
+        ranked_rows.sort(key=lambda r: (-r["_sort_obt"], -r["_sort_pct"], r["full_name"]))
+        for idx, r in enumerate(ranked_rows, start=1):
+            r["rank"] = idx
+            r.pop("_sort_obt", None)
+            r.pop("_sort_pct", None)
+
+        return {
+            "class_id": class_id,
+            "class_name": cls_row["display_name"],
+            "class_teacher_name": cls_row["class_teacher_name"] or "—",
+            "assessments": [
+                {
+                    "id": str(a["id"]),
+                    "subject_code": a["subject_code"],
+                    "subject_name": a["subject_name"],
+                    "assessment_name": a["assessment_name"],
+                    "category": a["category"],
+                    "max_mark": float(a["max_mark"] or 0),
+                    "state": a["state"],
+                }
+                for a in assessments
+            ],
+            "students": ranked_rows,
+        }
+
+    async def get_class_teacher_periodic_report(
+        self,
+        class_id: int,
+        user_id: str,
+        user_roles: List[str],
+        term_id: Optional[int] = None,
+        period_id: Optional[int] = None,
+    ) -> Dict:
+        return await self._build_class_periodic_marks_data(
+            class_id=class_id,
+            user_id=user_id,
+            user_roles=user_roles,
+            term_id=term_id,
+            period_id=period_id,
+        )
+
+    async def export_class_teacher_marks_excel(
+        self,
+        class_id: int,
+        user_id: str,
+        user_roles: List[str],
+        term_id: Optional[int] = None,
+        period_id: Optional[int] = None,
+    ) -> tuple[bytes, str]:
+        import io
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        data = await self._build_class_periodic_marks_data(
+            class_id=class_id,
+            user_id=user_id,
+            user_roles=user_roles,
+            term_id=term_id,
+            period_id=period_id,
+        )
+        assessments = data["assessments"]
+        students = data["students"]
+
         wb = openpyxl.Workbook()
         ws = wb.active
         ws.title = "Periodic Marks"
 
-        ws.append(["TTC SAVE (221311) — Class Teacher Periodic Marks Report"])
+        ws.append(["TTC SAVE (221311) — Class Teacher Periodic Marks Report (Ranked High to Low)"])
         ws["A1"].font = Font(bold=True, size=13)
-        ws.append([f"Class: {cls_row['display_name']}", f"Class Teacher: {cls_row['class_teacher_name'] or '—'}"])
+        ws.append([f"Class: {data['class_name']}", f"Class Teacher: {data['class_teacher_name']}"])
         ws["A2"].font = Font(bold=True)
         ws.append([])
 
-        headers = ["#", "Student Code", "Student Name"]
+        headers = ["Rank", "Student Code", "Student Name"]
         for a in assessments:
             max_m = float(a["max_mark"] or 0)
             max_lbl = int(max_m) if max_m.is_integer() else max_m
-            headers.append(f"{a['subject_code']} ({a['assessment_name']} /{max_lbl})")
+            headers.append(f"{a['subject_name']} ({a['assessment_name']} /{max_lbl})")
         headers.extend(["Total Obtained", "Total Max", "Percentage (%)"])
         ws.append(headers)
 
@@ -666,26 +766,16 @@ class WorkflowService:
             cell.font = header_font
             cell.alignment = Alignment(horizontal="center" if col_idx != 3 else "left")
 
-        for idx, st in enumerate(students, start=1):
-            row_vals: List = [idx, st["admission_no"] or "", st["full_name"]]
-            tot_obt = 0.0
-            tot_max = 0.0
+        for st in students:
+            row_vals: List = [st["rank"], st["admission_no"], st["full_name"]]
             for a in assessments:
-                m = marks_map.get((a["id"], st["enrollment_id"]))
-                max_m = float(a["max_mark"] or 0)
-                if not m:
-                    row_vals.append("")
-                elif m["is_absent"]:
-                    row_vals.append("ABS")
-                elif m["raw_mark"] is not None:
-                    val = float(m["raw_mark"])
-                    row_vals.append(val)
-                    tot_obt += val
-                    tot_max += max_m
-                else:
-                    row_vals.append("")
-            pct = round((tot_obt / tot_max) * 100.0, 1) if tot_max > 0 else ""
-            row_vals.extend([round(tot_obt, 2) if tot_max > 0 else "", round(tot_max, 2) if tot_max > 0 else "", pct])
+                val = st["marks"].get(a["id"])
+                row_vals.append("" if val is None else val)
+            row_vals.extend([
+                st["total_obtained"] if st["total_obtained"] is not None else "",
+                st["total_max"] if st["total_max"] is not None else "",
+                st["percentage"] if st["percentage"] is not None else "",
+            ])
             ws.append(row_vals)
 
         for col in ws.columns:
@@ -699,5 +789,5 @@ class WorkflowService:
 
         buf = io.BytesIO()
         wb.save(buf)
-        safe_name = cls_row["display_name"].replace(" ", "_")
+        safe_name = data["class_name"].replace(" ", "_")
         return buf.getvalue(), f"{safe_name}_Periodic_Marks.xlsx"

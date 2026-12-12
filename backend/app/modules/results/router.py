@@ -36,13 +36,14 @@ async def get_live_term_board(
 
     marks_res = await db.execute(
         text(f"""
-            SELECT m.enrollment_id, SUM(COALESCE(m.raw_mark, 0)) AS obtained,
-                   SUM(a.max_mark) AS possible, COUNT(m.id) AS marks_count
+            SELECT m.enrollment_id, SUM(COALESCE(m.score, 0)) AS obtained,
+                   SUM(a.max_mark) AS possible, COUNT(*) AS marks_count
             FROM assess.marks m
             JOIN assess.assessments a ON a.id = m.assessment_id
-            WHERE a.class_section_id = :cid
-              AND m.is_absent = false
-              AND m.raw_mark IS NOT NULL
+            WHERE a.class_id = :cid
+              AND a.state IN ('VERIFIED', 'APPROVED', 'PUBLISHED')
+              AND m.flag = 'PRESENT'
+              AND m.score IS NOT NULL
               {term_filter}
             GROUP BY m.enrollment_id
         """),
