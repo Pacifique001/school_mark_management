@@ -222,7 +222,7 @@ class WorkflowService:
         stmt = text("""
             SELECT a.id, a.class_id AS class_section_id, c.display_name AS class_code, c.display_name AS class_name,
                    a.subject_id, s.code AS subject_code, s.name AS subject_name,
-                   a.term_id, t.label AS term_name,
+                   a.term_id, t.name AS term_name,
                    a.title AS assessment_name, a.assessment_type::text AS category, a.max_mark, a.state,
                    COALESCE(a.submitted_at, a.created_at) AS updated_at,
                    u.full_name AS teacher_name,
@@ -409,7 +409,7 @@ class WorkflowService:
         stmt = text(f"""
             SELECT a.id, a.class_id AS class_section_id, c.display_name AS class_name,
                    a.subject_id, s.code AS subject_code, s.name AS subject_name,
-                   a.term_id, t.label AS term_name,
+                   a.term_id, t.name AS term_name,
                    a.title AS assessment_name, a.assessment_type::text AS category, a.max_mark, a.state,
                    COALESCE(a.submitted_at, a.created_at) AS updated_at,
                    u.full_name AS teacher_name,
