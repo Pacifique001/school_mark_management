@@ -11,21 +11,51 @@ class AssignmentService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def assign_teacher(self, req: TeacherAssignmentCreate, author_id: Optional[str] = None) -> Dict:
-        chk_stmt = text("""
-            SELECT id FROM people.teacher_assignments
-            WHERE teacher_id = :teacher_id AND class_id = :class_id AND subject_id = :subject_id
+    async def _ensure_subject_unassigned_in_class(
+        self,
+        class_id: int,
+        subject_id: int,
+        teacher_id: uuid.UUID,
+        exclude_assignment_id: Optional[uuid.UUID] = None,
+    ) -> None:
+        stmt = text("""
+            SELECT ta.id, ta.teacher_id, u.full_name AS teacher_name,
+                   c.display_name AS class_name, s.name AS subject_name
+            FROM people.teacher_assignments ta
+            JOIN acad.subjects s ON s.id = ta.subject_id
+            JOIN acad.subjects target_s ON target_s.id = :sid
+            JOIN acad.classes c ON c.id = ta.class_id
+            JOIN people.teachers t ON t.id = ta.teacher_id
+            JOIN iam.users u ON u.id = t.user_id
+            WHERE ta.class_id = :cid
+              AND (ta.subject_id = :sid OR LOWER(TRIM(s.name)) = LOWER(TRIM(target_s.name)))
+              AND (CAST(:exclude_id AS UUID) IS NULL OR ta.id != CAST(:exclude_id AS UUID))
+            LIMIT 1
         """)
         res = await self.db.execute(
-            chk_stmt,
+            stmt,
             {
-                "teacher_id": req.teacher_id,
-                "class_id": req.class_id,
-                "subject_id": req.subject_id,
+                "cid": class_id,
+                "sid": subject_id,
+                "exclude_id": exclude_assignment_id,
             },
         )
-        if res.first():
-            raise ConflictError("Teacher is already assigned to this class and subject")
+        existing = res.mappings().first()
+        if existing:
+            if str(existing["teacher_id"]) == str(teacher_id):
+                raise ConflictError(
+                    f"This teacher is already assigned to {existing['subject_name']} in {existing['class_name']}"
+                )
+            raise ConflictError(
+                f"Cannot assign {existing['subject_name']} in {existing['class_name']}: already assigned to {existing['teacher_name']}. Unassign or reassign that teacher first."
+            )
+
+    async def assign_teacher(self, req: TeacherAssignmentCreate, author_id: Optional[str] = None) -> Dict:
+        await self._ensure_subject_unassigned_in_class(
+            class_id=req.class_id,
+            subject_id=req.subject_id,
+            teacher_id=req.teacher_id,
+        )
 
         assignment_id = uuid.uuid4()
         insert_stmt = text("""
@@ -134,15 +164,12 @@ class AssignmentService:
         new_cid = req.class_id if req.class_id is not None else current["class_id"]
         new_sid = req.subject_id if req.subject_id is not None else current["subject_id"]
 
-        chk = await self.db.execute(
-            text("""
-                SELECT id FROM people.teacher_assignments
-                WHERE teacher_id = :tid AND class_id = :cid AND subject_id = :sid AND id != :id
-            """),
-            {"tid": new_tid, "cid": new_cid, "sid": new_sid, "id": assignment_id},
+        await self._ensure_subject_unassigned_in_class(
+            class_id=new_cid,
+            subject_id=new_sid,
+            teacher_id=new_tid,
+            exclude_assignment_id=assignment_id,
         )
-        if chk.first():
-            raise ConflictError("Teacher is already assigned to this class and subject")
 
         upd = await self.db.execute(
             text("""
