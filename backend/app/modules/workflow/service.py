@@ -793,9 +793,10 @@ class WorkflowService:
                     max_len = len(val)
             ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 40)
 
+        import re
         buf = io.BytesIO()
         wb.save(buf)
-        safe_name = data["class_name"].replace(" ", "_")
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(data["class_name"])).strip("_") or "Class"
         return buf.getvalue(), f"{safe_name}_Periodic_Marks.xlsx"
 
     async def get_below_half_marks(

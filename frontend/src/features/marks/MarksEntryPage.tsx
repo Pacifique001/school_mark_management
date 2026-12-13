@@ -8,10 +8,8 @@ import {
   Save,
   Send,
   CheckCircle2,
-  RotateCcw,
   AlertTriangle,
   Lock,
-  Unlock,
   Calculator,
   AlertCircle,
   Plus,
@@ -536,8 +534,8 @@ export const MarksEntryPage: React.FC = () => {
   return (
     <div>
       <PageHeader
-        title="Marks Entry & Verification"
-        description="Select a class, subject, and period to pull enrolled students and edit or verify marks."
+        title="Marks Entry"
+        description="Record student marks for your assigned classes and subjects, view recorded marks, and export to CAMIS."
       >
         <AssessmentWorkflowBadge state={workflowState === 'NOT_ENTERED' ? 'DRAFT' : (workflowState as any)} />
 
@@ -586,35 +584,6 @@ export const MarksEntryPage: React.FC = () => {
               <span>Submit to Class Teacher</span>
             </button>
           </>
-        )}
-
-        {(workflowState === 'SUBMITTED' || workflowState === 'UNDER_REVIEW') && hasPermission('marks.verify') && (
-          <>
-            <button
-              onClick={() => handleWorkflowAction('return', { comment: 'Returned by DOS for revision' })}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-red-50 border border-red-200 hover:bg-red-100 text-red-700 font-semibold text-xs"
-            >
-              <RotateCcw className="w-4 h-4" />
-              <span>Return</span>
-            </button>
-            <button
-              onClick={() => handleWorkflowAction('verify')}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs shadow-xs"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>Verify Marks</span>
-            </button>
-          </>
-        )}
-
-        {isLocked && (hasRole('PRINCIPAL') || hasRole('DEAN_STUDIES') || hasRole('ADMIN')) && (
-          <button
-            onClick={() => setIsReopenModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 font-semibold text-xs"
-          >
-            <Unlock className="w-4 h-4" />
-            <span>Reopen (Audited)</span>
-          </button>
         )}
       </PageHeader>
 

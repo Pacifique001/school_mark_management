@@ -66,6 +66,7 @@ export const Sidebar: React.FC = () => {
       icon: ClipboardCheck,
       visible:
         hasPermission('marks.verify') ||
+        user?.roles.includes('TEACHER') ||
         user?.roles.includes('DEAN_STUDIES') ||
         user?.roles.includes('PRINCIPAL') ||
         user?.roles.includes('ADMIN'),

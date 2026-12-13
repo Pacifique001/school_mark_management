@@ -120,6 +120,18 @@ async def get_class_teacher_assessments(
     service = WorkflowService(db)
     return await service.get_class_teacher_assessments(uid, roles)
 
+@router.get("/class-teacher/assessments/{id}/marks", response_model=Dict[str, Any])
+async def get_class_teacher_assessment_marks(
+    id: uuid.UUID,
+    current_user: Any = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    uid, roles = _user_id_and_roles(current_user)
+    service = WorkflowService(db)
+    assessment = await service._get_assessment(id)
+    await service._verify_class_teacher_access(assessment["class_section_id"], uuid.UUID(uid), roles)
+    return await service.get_dos_assessment_marks(assessment_id=id)
+
 @router.post("/assessments/{id}/class-teacher-approve", response_model=Dict[str, Any])
 async def class_teacher_approve_assessment(
     id: uuid.UUID,

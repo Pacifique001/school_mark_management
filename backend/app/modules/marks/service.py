@@ -418,9 +418,9 @@ class MarkService:
                     max_len = len(val)
             ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 42)
 
+        import re
         buf = io.BytesIO()
         wb.save(buf)
-        safe_cls = str(a_row["class_name"]).replace(" ", "_")
-        safe_subj = str(a_row["subject_code"]).replace(" ", "_")
-        safe_title = str(a_row["assessment_title"]).replace(" ", "_").replace("/", "-")
-        return buf.getvalue(), f"{safe_cls}_{safe_subj}_{safe_title}_CAMIS.xlsx"
+        raw_name = f"{a_row['class_name']}_{a_row['subject_code']}_{a_row['assessment_title']}_CAMIS"
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_name).strip("_") or "CAMIS_Marks"
+        return buf.getvalue(), f"{safe_name}.xlsx"
