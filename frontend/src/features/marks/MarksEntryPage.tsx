@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/common/PageHeader';
 import { AssessmentWorkflowBadge } from './AssessmentWorkflowBadge';
 import { useAuth } from '@/features/auth/AuthContext';
-import { apiRequest } from '@/lib/api';
+import { API_BASE_URL, apiRequest, getStoredToken } from '@/lib/api';
 import {
   Save,
   Send,
@@ -20,6 +20,8 @@ import {
   ListChecks,
   Sliders,
   Award,
+  FileSpreadsheet,
+  BarChart3,
 } from 'lucide-react';
 
 interface ClassOption {
@@ -102,6 +104,8 @@ export const MarksEntryPage: React.FC = () => {
   const [marks, setMarks] = useState<StudentMark[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [downloadingCamis, setDownloadingCamis] = useState(false);
+  const [showStandings, setShowStandings] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [reopenReason, setReopenReason] = useState('');
@@ -341,6 +345,7 @@ export const MarksEntryPage: React.FC = () => {
           ? `Draft saved, but ${missingMarksStudents.length} student(s) still missing marks.`
           : 'All student marks saved to PostgreSQL successfully.'
       );
+      setShowStandings(true);
       await loadGrid();
       if (entryMode === 'QUIZ') {
         await loadQuizPool();
@@ -351,6 +356,82 @@ export const MarksEntryPage: React.FC = () => {
       setSaving(false);
     }
   };
+
+  const handleDownloadCamis = async () => {
+    if (!assessmentId) return;
+    setDownloadingCamis(true);
+    setErrorMsg(null);
+    try {
+      const token = getStoredToken();
+      const resp = await fetch(`${API_BASE_URL}/marks/assessments/${assessmentId}/export-camis`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        throw new Error(errData.detail || 'Failed to download CAMIS Excel.');
+      }
+      const disp = resp.headers.get('Content-Disposition') || '';
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const clsName = classes.find((c) => c.id === selectedClassId)?.display_name || 'Class';
+      const subjCode = subjects.find((s) => s.id === selectedSubjectId)?.code || 'Subject';
+      const filename = match?.[1] || `${clsName}_${subjCode}_CAMIS.xlsx`.replace(/\s+/g, '_');
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Failed to download CAMIS Excel.');
+    } finally {
+      setDownloadingCamis(false);
+    }
+  };
+
+  const standingsStats = React.useMemo(() => {
+    const denom = entryMax && entryMax > 0 ? entryMax : maxMark > 0 ? maxMark : 100;
+    const half = denom / 2;
+    const graded = marks
+      .map((m) => {
+        if (m.flag !== 'PRESENT' || m.enteredValue.trim() === '') return null;
+        const num = Number(m.enteredValue.replace(',', '.'));
+        if (Number.isNaN(num)) return null;
+        return {
+          ...m,
+          num,
+          pct: Math.round((num / denom) * 1000) / 10,
+        };
+      })
+      .filter((x): x is StudentMark & { num: number; pct: number } => x !== null);
+
+    const belowHalf = graded
+      .filter((g) => g.num < half)
+      .sort((a, b) => a.num - b.num);
+    const passed = graded.filter((g) => g.num >= half);
+    const total = graded.reduce((acc, g) => acc + g.num, 0);
+    const avg = graded.length > 0 ? Math.round((total / graded.length) * 100) / 100 : 0;
+    const avgPct = graded.length > 0 ? Math.round((avg / denom) * 1000) / 10 : 0;
+    const highest = graded.length > 0 ? Math.max(...graded.map((g) => g.num)) : 0;
+    const lowest = graded.length > 0 ? Math.min(...graded.map((g) => g.num)) : 0;
+    const passRate = graded.length > 0 ? Math.round((passed.length / graded.length) * 1000) / 10 : 0;
+
+    return {
+      denom,
+      half,
+      gradedCount: graded.length,
+      passedCount: passed.length,
+      belowHalfCount: belowHalf.length,
+      belowHalf,
+      avg,
+      avgPct,
+      highest,
+      lowest,
+      passRate,
+    };
+  }, [marks, maxMark, entryMax]);
 
   const handleCreateQuiz = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -460,6 +541,32 @@ export const MarksEntryPage: React.FC = () => {
       >
         <AssessmentWorkflowBadge state={workflowState === 'NOT_ENTERED' ? 'DRAFT' : (workflowState as any)} />
 
+        {assessmentId && (
+          <>
+            <button
+              type="button"
+              onClick={() => setShowStandings((v) => !v)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border font-semibold text-xs shadow-xs transition-colors ${
+                showStandings
+                  ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                  : 'bg-white border-slate-300 hover:bg-slate-50 text-slate-700'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4 text-emerald-700" />
+              <span>Standings</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleDownloadCamis}
+              disabled={downloadingCamis}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs shadow-xs transition-colors disabled:opacity-50"
+            >
+              <FileSpreadsheet className="w-4 h-4 text-emerald-400" />
+              <span>{downloadingCamis ? 'Exporting...' : 'Download to CAMIS'}</span>
+            </button>
+          </>
+        )}
+
         {!isLocked && hasPermission('marks.enter') && (
           <>
             <button
@@ -522,6 +629,103 @@ export const MarksEntryPage: React.FC = () => {
         <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>{saveSuccess}</span>
+        </div>
+      )}
+
+      {showStandings && standingsStats.gradedCount > 0 && (
+        <div className="mb-6 bg-white p-5 rounded-xl border border-emerald-200 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <div>
+              <h3 className="font-bold text-slate-900 text-sm flex items-center gap-2">
+                <BarChart3 className="w-4 h-4 text-emerald-700" />
+                <span>Student Standings Analytics (Saved Assessment)</span>
+              </h3>
+              <p className="text-xs text-slate-500">
+                Pass mark (&ge; 50%): <strong>{standingsStats.half} / {standingsStats.denom}</strong> &middot; {standingsStats.gradedCount} student(s) graded
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowStandings(false)}
+              className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded-md hover:bg-slate-100"
+            >
+              Hide
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-4">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase">Class Average</div>
+              <div className="text-lg font-bold text-slate-900 mt-0.5">
+                {standingsStats.avg} <span className="text-xs font-normal text-slate-500">/ {standingsStats.denom}</span>
+              </div>
+              <div className="text-xs font-semibold text-emerald-700">{standingsStats.avgPct}%</div>
+            </div>
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+              <div className="text-[11px] font-semibold text-emerald-700 uppercase">Passed (&ge; 50%)</div>
+              <div className="text-lg font-bold text-emerald-900 mt-0.5">{standingsStats.passedCount}</div>
+              <div className="text-xs font-semibold text-emerald-700">{standingsStats.passRate}% of class</div>
+            </div>
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200">
+              <div className="text-[11px] font-semibold text-rose-700 uppercase">Below Half (&lt; 50%)</div>
+              <div className="text-lg font-bold text-rose-900 mt-0.5">{standingsStats.belowHalfCount}</div>
+              <div className="text-xs font-semibold text-rose-700">
+                {(100 - standingsStats.passRate).toFixed(1)}% need support
+              </div>
+            </div>
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase">Highest Mark</div>
+              <div className="text-lg font-bold text-slate-900 mt-0.5">{standingsStats.highest}</div>
+              <div className="text-xs text-slate-500">out of {standingsStats.denom}</div>
+            </div>
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase">Lowest Mark</div>
+              <div className="text-lg font-bold text-slate-900 mt-0.5">{standingsStats.lowest}</div>
+              <div className="text-xs text-slate-500">out of {standingsStats.denom}</div>
+            </div>
+          </div>
+
+          {/* Visual Pass vs Below-Half Standings Bar */}
+          <div className="mb-4">
+            <div className="w-full h-3 rounded-full bg-rose-200 overflow-hidden flex">
+              <div
+                className="h-full bg-emerald-600 transition-all"
+                style={{ width: `${standingsStats.passRate}%` }}
+                title={`Passed: ${standingsStats.passedCount}`}
+              />
+            </div>
+          </div>
+
+          {standingsStats.belowHalfCount > 0 ? (
+            <div className="border border-rose-200 rounded-lg overflow-hidden">
+              <div className="bg-rose-50 px-3 py-2 text-xs font-bold text-rose-900 flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-600" />
+                <span>Students Below Half (&lt; {standingsStats.half}) — {standingsStats.belowHalfCount} student(s)</span>
+              </div>
+              <div className="max-h-48 overflow-y-auto divide-y divide-rose-100">
+                {standingsStats.belowHalf.map((st) => (
+                  <div key={st.enrollment_id} className="px-3 py-2 flex items-center justify-between text-xs">
+                    <div>
+                      <span className="font-semibold text-slate-800">{st.full_name}</span>
+                      <span className="ml-2 text-[11px] font-mono text-slate-400">{st.admission_no}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-rose-700">
+                        {st.num} / {standingsStats.denom}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">
+                        {st.pct}%
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">
+              All graded students scored at least 50% (&ge; {standingsStats.half}).
+            </div>
+          )}
         </div>
       )}
 

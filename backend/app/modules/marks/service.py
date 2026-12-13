@@ -327,3 +327,100 @@ class MarkService:
         """)
         res = await self.db.execute(stmt, {"aid": assessment_id})
         return [dict(r) for r in res.mappings().all()]
+
+    async def export_assessment_camis_excel(self, assessment_id: uuid.UUID) -> tuple[bytes, str]:
+        import io
+        import openpyxl
+        from openpyxl.styles import Font, PatternFill, Alignment
+
+        a_row = (
+            await self.db.execute(
+                text("""
+                    SELECT a.id, a.class_id, c.display_name AS class_name,
+                           s.code AS subject_code, s.name AS subject_name,
+                           a.title AS assessment_title, a.assessment_type::text AS assessment_type,
+                           a.max_mark
+                    FROM assess.assessments a
+                    JOIN acad.classes c ON c.id = a.class_id
+                    JOIN acad.subjects s ON s.id = a.subject_id
+                    WHERE a.id = :aid
+                """),
+                {"aid": assessment_id},
+            )
+        ).mappings().first()
+        if not a_row:
+            raise NotFoundError(f"Assessment '{assessment_id}' not found")
+
+        rows = (
+            await self.db.execute(
+                text("""
+                    SELECT st.admission_no, st.full_name,
+                           m.score, m.flag::text AS flag, m.comment
+                    FROM people.enrollments e
+                    JOIN people.students st ON st.id = e.student_id
+                    LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
+                    WHERE e.class_id = :cid AND e.status = 'ACTIVE'
+                    ORDER BY st.full_name ASC
+                """),
+                {"aid": assessment_id, "cid": a_row["class_id"]},
+            )
+        ).mappings().all()
+
+        max_m = float(a_row["max_mark"] or 0)
+        max_lbl = int(max_m) if max_m.is_integer() else max_m
+
+        wb = openpyxl.Workbook()
+        ws = wb.active
+        ws.title = "CAMIS Marks"
+
+        ws.append([f"TTC SAVE (221311) — CAMIS Upload Marks ({a_row['assessment_title']})"])
+        ws["A1"].font = Font(bold=True, size=13)
+        ws.append([
+            f"Class: {a_row['class_name']}",
+            f"Subject: {a_row['subject_name']} ({a_row['subject_code']})",
+            f"Max Mark: {max_lbl}",
+            f"Type: {a_row['assessment_type']}",
+        ])
+        ws["A2"].font = Font(bold=True)
+        ws.append([])
+
+        headers = ["#", "Student Code", "Student Name", f"Marks (/ {max_lbl})", "Percentage (%)", "Status", "Remarks"]
+        ws.append(headers)
+
+        header_fill = PatternFill(start_color="0F4C5C", end_color="0F4C5C", fill_type="solid")
+        header_font = Font(bold=True, color="FFFFFF")
+        for col_idx in range(1, len(headers) + 1):
+            cell = ws.cell(row=4, column=col_idx)
+            cell.fill = header_fill
+            cell.font = header_font
+            cell.alignment = Alignment(horizontal="center" if col_idx != 3 else "left")
+
+        for idx, r in enumerate(rows, start=1):
+            flag = r["flag"] or "PRESENT"
+            score_val = float(r["score"]) if r["score"] is not None else None
+            pct = round((score_val / max_m) * 100.0, 1) if (score_val is not None and max_m > 0) else ""
+            ws.append([
+                idx,
+                r["admission_no"] or "",
+                r["full_name"],
+                round(score_val, 2) if score_val is not None else "",
+                pct,
+                flag,
+                r["comment"] or "",
+            ])
+
+        for col in ws.columns:
+            max_len = 0
+            col_letter = col[0].column_letter
+            for cell in col:
+                val = str(cell.value or "")
+                if len(val) > max_len:
+                    max_len = len(val)
+            ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 42)
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        safe_cls = str(a_row["class_name"]).replace(" ", "_")
+        safe_subj = str(a_row["subject_code"]).replace(" ", "_")
+        safe_title = str(a_row["assessment_title"]).replace(" ", "_").replace("/", "-")
+        return buf.getvalue(), f"{safe_cls}_{safe_subj}_{safe_title}_CAMIS.xlsx"

@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   CheckSquare,
   ClipboardCheck,
+  BarChart3,
   Award,
   FileText,
   Settings,
@@ -67,6 +68,15 @@ export const Sidebar: React.FC = () => {
       icon: ClipboardCheck,
       visible:
         hasPermission('assessments.verify') ||
+        user?.roles.includes('DEAN_STUDIES') ||
+        user?.roles.includes('PRINCIPAL') ||
+        user?.roles.includes('ADMIN'),
+    },
+    {
+      to: '/analytics',
+      label: 'Analytics',
+      icon: BarChart3,
+      visible:
         user?.roles.includes('DEAN_STUDIES') ||
         user?.roles.includes('PRINCIPAL') ||
         user?.roles.includes('ADMIN'),

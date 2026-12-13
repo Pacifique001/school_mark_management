@@ -1,4 +1,4 @@
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import text
@@ -125,4 +125,124 @@ class AnalyticsService:
                 {"period": "Periodic Report 1", "total": "430.5/490", "percentage": 87.9, "rank": 2},
                 {"period": "Periodic Report 2", "total": "444.9/490", "percentage": 90.8, "rank": 1},
             ],
+        }
+
+    async def get_class_performance_analytics(
+        self,
+        class_id: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        cls_rows = (
+            await self.db.execute(
+                text("""
+                    SELECT c.id, c.display_name,
+                           (SELECT COUNT(*) FROM people.enrollments e WHERE e.class_id = c.id AND e.status = 'ACTIVE') AS enrolled_count,
+                           COUNT(DISTINCT a.id) AS assessments_count,
+                           COUNT(m.enrollment_id) FILTER (
+                               WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                           ) AS marks_count,
+                           AVG((m.score / NULLIF(a.max_mark, 0)) * 100.0) FILTER (
+                               WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                           ) AS avg_pct,
+                           COUNT(m.enrollment_id) FILTER (
+                               WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0 AND m.score >= (a.max_mark / 2.0)
+                           ) AS pass_count,
+                           COUNT(m.enrollment_id) FILTER (
+                               WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0 AND m.score < (a.max_mark / 2.0)
+                           ) AS below_half_count
+                    FROM acad.classes c
+                    LEFT JOIN assess.assessments a ON a.class_id = c.id
+                    LEFT JOIN assess.marks m ON m.assessment_id = a.id
+                    GROUP BY c.id, c.display_name, c.level_id
+                    ORDER BY c.level_id, c.display_name
+                """)
+            )
+        ).mappings().all()
+
+        classes = []
+        for r in cls_rows:
+            marks_cnt = int(r["marks_count"] or 0)
+            pass_cnt = int(r["pass_count"] or 0)
+            below_cnt = int(r["below_half_count"] or 0)
+            classes.append({
+                "id": int(r["id"]),
+                "display_name": r["display_name"],
+                "enrolled_count": int(r["enrolled_count"] or 0),
+                "assessments_count": int(r["assessments_count"] or 0),
+                "marks_count": marks_cnt,
+                "avg_pct": round(float(r["avg_pct"]), 1) if r["avg_pct"] is not None else None,
+                "pass_count": pass_cnt,
+                "below_half_count": below_cnt,
+                "pass_rate_pct": round((pass_cnt / marks_cnt) * 100.0, 1) if marks_cnt > 0 else None,
+            })
+
+        selected_cid = class_id
+        if selected_cid is None and classes:
+            with_marks = next((c for c in classes if c["marks_count"] > 0), None)
+            selected_cid = with_marks["id"] if with_marks else classes[0]["id"]
+
+        subjects = []
+        selected_class = None
+        if selected_cid is not None:
+            selected_class = next((c for c in classes if c["id"] == selected_cid), None)
+            subj_rows = (
+                await self.db.execute(
+                    text("""
+                        SELECT s.id AS subject_id, s.code AS subject_code, s.name AS subject_name,
+                               MAX(u.full_name) AS teacher_name,
+                               COUNT(DISTINCT a.id) AS assessments_count,
+                               COUNT(m.enrollment_id) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                               ) AS marks_count,
+                               AVG((m.score / NULLIF(a.max_mark, 0)) * 100.0) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                               ) AS avg_pct,
+                               MIN((m.score / NULLIF(a.max_mark, 0)) * 100.0) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                               ) AS min_pct,
+                               MAX((m.score / NULLIF(a.max_mark, 0)) * 100.0) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0
+                               ) AS max_pct,
+                               COUNT(m.enrollment_id) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0 AND m.score >= (a.max_mark / 2.0)
+                               ) AS pass_count,
+                               COUNT(m.enrollment_id) FILTER (
+                                   WHERE m.flag = 'PRESENT' AND m.score IS NOT NULL AND a.max_mark > 0 AND m.score < (a.max_mark / 2.0)
+                               ) AS below_half_count
+                        FROM acad.subjects s
+                        LEFT JOIN people.teacher_assignments ta ON ta.subject_id = s.id AND ta.class_id = :cid
+                        LEFT JOIN people.teachers t ON t.id = ta.teacher_id
+                        LEFT JOIN iam.users u ON u.id = t.user_id
+                        LEFT JOIN assess.assessments a ON a.subject_id = s.id AND a.class_id = :cid
+                        LEFT JOIN assess.marks m ON m.assessment_id = a.id
+                        WHERE ta.id IS NOT NULL OR a.id IS NOT NULL
+                        GROUP BY s.id, s.code, s.name
+                        ORDER BY avg_pct DESC NULLS LAST, s.name ASC
+                    """),
+                    {"cid": selected_cid},
+                )
+            ).mappings().all()
+
+            for r in subj_rows:
+                marks_cnt = int(r["marks_count"] or 0)
+                pass_cnt = int(r["pass_count"] or 0)
+                below_cnt = int(r["below_half_count"] or 0)
+                subjects.append({
+                    "subject_id": int(r["subject_id"]),
+                    "subject_code": r["subject_code"],
+                    "subject_name": r["subject_name"],
+                    "teacher_name": r["teacher_name"] or "—",
+                    "assessments_count": int(r["assessments_count"] or 0),
+                    "marks_count": marks_cnt,
+                    "avg_pct": round(float(r["avg_pct"]), 1) if r["avg_pct"] is not None else None,
+                    "min_pct": round(float(r["min_pct"]), 1) if r["min_pct"] is not None else None,
+                    "max_pct": round(float(r["max_pct"]), 1) if r["max_pct"] is not None else None,
+                    "pass_count": pass_cnt,
+                    "below_half_count": below_cnt,
+                    "pass_rate_pct": round((pass_cnt / marks_cnt) * 100.0, 1) if marks_cnt > 0 else None,
+                })
+
+        return {
+            "classes": classes,
+            "selected_class": selected_class,
+            "subjects": subjects,
         }

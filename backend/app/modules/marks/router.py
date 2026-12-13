@@ -1,6 +1,8 @@
 from typing import List, Dict, Any, Optional
+import io
 import uuid
 from fastapi import APIRouter, Depends, Query, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import get_db
 from app.core.deps import CurrentUser, get_current_user, require
@@ -46,3 +48,18 @@ async def get_marks_for_assessment(
 ):
     service = MarkService(db)
     return await service.get_marks_for_assessment(assessment_id)
+
+
+@router.get("/assessments/{assessment_id}/export-camis")
+async def export_assessment_camis(
+    assessment_id: uuid.UUID,
+    current_user: CurrentUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    service = MarkService(db)
+    content, filename = await service.export_assessment_camis_excel(assessment_id)
+    return StreamingResponse(
+        io.BytesIO(content),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )

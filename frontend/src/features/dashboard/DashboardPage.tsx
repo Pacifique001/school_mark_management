@@ -91,31 +91,15 @@ export const DashboardPage: React.FC = () => {
   const isTeacher = hasRole('TEACHER') && !isAdmin && !isPrincipal && !isDean;
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SUBMITTED_MARKS' | 'BELOW_HALF' | 'WORKFLOW' | 'LEADERBOARD'>(
-    searchParams.get('tab') === 'submitted-marks'
-      ? 'SUBMITTED_MARKS'
-      : searchParams.get('tab') === 'below-half'
-      ? 'BELOW_HALF'
-      : 'OVERVIEW'
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SUBMITTED_MARKS' | 'WORKFLOW' | 'LEADERBOARD'>(
+    searchParams.get('tab') === 'submitted-marks' ? 'SUBMITTED_MARKS' : 'OVERVIEW'
   );
-  const [belowHalfData, setBelowHalfData] = useState<{
-    total: number;
-    by_type: Record<string, number>;
-    classes: { id: number; display_name: string }[];
-    records: any[];
-  } | null>(null);
-  const [belowHalfClassId, setBelowHalfClassId] = useState<string>('');
-  const [belowHalfType, setBelowHalfType] = useState<string>('');
-  const [belowHalfSearch, setBelowHalfSearch] = useState<string>('');
-  const [loadingBelowHalf, setLoadingBelowHalf] = useState(false);
 
   useEffect(() => {
     const tabParam = searchParams.get('tab');
     if (tabParam === 'submitted-marks') {
       setActiveTab('SUBMITTED_MARKS');
-    } else if (tabParam === 'below-half') {
-      setActiveTab('BELOW_HALF');
-    } else if (!tabParam && (activeTab === 'SUBMITTED_MARKS' || activeTab === 'BELOW_HALF')) {
+    } else if (!tabParam && activeTab === 'SUBMITTED_MARKS') {
       setActiveTab('OVERVIEW');
     }
   }, [searchParams]);
@@ -551,28 +535,6 @@ export const DashboardPage: React.FC = () => {
       });
   };
 
-  const loadBelowHalfMarks = () => {
-    setLoadingBelowHalf(true);
-    const params = new URLSearchParams();
-    if (belowHalfClassId) params.set('class_id', belowHalfClassId);
-    if (belowHalfType) params.set('assessment_type', belowHalfType);
-    if (belowHalfSearch.trim()) params.set('search', belowHalfSearch.trim());
-    const qs = params.toString() ? `?${params.toString()}` : '';
-    apiRequest<{
-      total: number;
-      by_type: Record<string, number>;
-      classes: { id: number; display_name: string }[];
-      records: any[];
-    }>(`/workflow/below-half-marks${qs}`)
-      .then(setBelowHalfData)
-      .catch(() => setBelowHalfData(null))
-      .finally(() => setLoadingBelowHalf(false));
-  };
-
-  useEffect(() => {
-    loadBelowHalfMarks();
-  }, [belowHalfClassId, belowHalfType]);
-
   useEffect(() => {
     if (isTeacher) {
       apiRequest<MyAssignment[]>('/assignments/my')
@@ -981,128 +943,6 @@ export const DashboardPage: React.FC = () => {
     </div>
   );
 
-  const renderBelowHalfTrackerCard = () => (
-    <div className="bg-white p-6 rounded-xl border border-rose-200 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div>
-          <h2 className="font-bold text-slate-900 text-base flex items-center gap-2">
-            <AlertTriangle className="w-5 h-5 text-rose-600" />
-            <span>Students Below Half (&lt; 50%) — Quiz, Test, CAT &amp; Exam Tracker</span>
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Tracks every student who scored strictly less than half of the maximum mark in any quiz, test, CAT, periodic report, or exam.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={belowHalfSearch}
-            onChange={(e) => setBelowHalfSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') loadBelowHalfMarks();
-            }}
-            placeholder="Search student name / code..."
-            className="text-xs px-2.5 py-1.5 border border-slate-300 rounded-lg bg-white text-slate-800 w-48"
-          />
-          <select
-            value={belowHalfType}
-            onChange={(e) => setBelowHalfType(e.target.value)}
-            className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800"
-          >
-            <option value="">All Types</option>
-            <option value="QUIZ">Quiz</option>
-            <option value="TEST">Test</option>
-            <option value="CAT">CAT</option>
-            <option value="EXAM">Exam</option>
-            <option value="PERIODIC">Periodic</option>
-          </select>
-          <select
-            value={belowHalfClassId}
-            onChange={(e) => setBelowHalfClassId(e.target.value)}
-            className="text-xs font-semibold p-2 border border-slate-300 rounded-lg bg-white text-slate-800"
-          >
-            <option value="">All Classes</option>
-            {(belowHalfData?.classes || []).map((c) => (
-              <option key={c.id} value={String(c.id)}>
-                {c.display_name}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={loadBelowHalfMarks}
-            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
-          >
-            {loadingBelowHalf ? 'Refreshing...' : 'Filter'}
-          </button>
-        </div>
-      </div>
-
-      {belowHalfData && (
-        <div className="flex flex-wrap items-center gap-2 mb-4">
-          <span className="px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 text-xs font-bold">
-            Total Below Half: {belowHalfData.total}
-          </span>
-          {Object.entries(belowHalfData.by_type || {}).map(([t, cnt]) => (
-            <span key={t} className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold">
-              {t}: {cnt}
-            </span>
-          ))}
-        </div>
-      )}
-
-      {!belowHalfData || belowHalfData.records.length === 0 ? (
-        <div className="text-center py-8 text-xs text-slate-400 bg-slate-50 rounded-lg border border-dashed border-slate-200">
-          No students scored below half (&lt; 50%) matching the selected filters.
-        </div>
-      ) : (
-        <div className="overflow-x-auto max-h-[460px] overflow-y-auto">
-          <table className="w-full text-left border-collapse text-xs">
-            <thead className="sticky top-0 bg-slate-50 z-10">
-              <tr className="border-b border-slate-200 text-slate-500 uppercase font-semibold">
-                <th className="py-2.5 px-3">Student</th>
-                <th className="py-2.5 px-3">Class</th>
-                <th className="py-2.5 px-3">Subject</th>
-                <th className="py-2.5 px-3">Type</th>
-                <th className="py-2.5 px-3">Assessment</th>
-                <th className="py-2.5 px-3 text-center">Score / Half</th>
-                <th className="py-2.5 px-3 text-center">%</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {belowHalfData.records.map((r, idx) => (
-                <tr key={`${r.assessment_id}-${r.student_id}-${idx}`} className="hover:bg-rose-50/40">
-                  <td className="py-2 px-3">
-                    <div className="font-semibold text-slate-800">{r.student_name}</div>
-                    <div className="text-[11px] text-slate-400 font-mono">{r.admission_no || '—'}</div>
-                  </td>
-                  <td className="py-2 px-3 font-semibold text-slate-700">{r.class_name}</td>
-                  <td className="py-2 px-3 text-slate-700">{r.subject_name || r.subject_code}</td>
-                  <td className="py-2 px-3">
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold">
-                      {r.assessment_type}
-                    </span>
-                  </td>
-                  <td className="py-2 px-3 text-slate-700">{r.assessment_title}</td>
-                  <td className="py-2 px-3 text-center">
-                    <span className="font-bold text-rose-700">{r.score}</span>
-                    <span className="text-slate-400"> / {r.max_mark}</span>
-                    <span className="ml-1 text-[11px] text-rose-500">(&lt; {r.half_mark})</span>
-                  </td>
-                  <td className="py-2 px-3 text-center">
-                    <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold">
-                      {r.percentage}%
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-
   const roleBadgeLabel = isAdmin
     ? 'System Administrator Console'
     : isPrincipal
@@ -1184,22 +1024,6 @@ export const DashboardPage: React.FC = () => {
               {dosAssessments.filter((a) => a.state === 'UNDER_REVIEW').length > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold leading-none">
                   {dosAssessments.filter((a) => a.state === 'UNDER_REVIEW').length}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab('BELOW_HALF');
-                setSearchParams({ tab: 'below-half' });
-              }}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors inline-flex items-center gap-1.5 ${
-                activeTab === 'BELOW_HALF' ? 'bg-white text-rose-800 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <span>Below Half (&lt;50%)</span>
-              {(belowHalfData?.total || 0) > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-bold leading-none">
-                  {belowHalfData?.total}
                 </span>
               )}
             </button>
@@ -1592,8 +1416,6 @@ export const DashboardPage: React.FC = () => {
             </div>
           )}
 
-          <div className="mb-8">{renderBelowHalfTrackerCard()}</div>
-
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Link
               to="/marks"
@@ -1765,12 +1587,6 @@ export const DashboardPage: React.FC = () => {
       {!isTeacher && activeTab === 'SUBMITTED_MARKS' && (
         <div className="grid grid-cols-1 gap-6">
           {renderDosMarksReviewCard()}
-        </div>
-      )}
-
-      {!isTeacher && activeTab === 'BELOW_HALF' && (
-        <div className="grid grid-cols-1 gap-6">
-          {renderBelowHalfTrackerCard()}
         </div>
       )}
 
