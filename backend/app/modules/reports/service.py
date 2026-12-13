@@ -196,6 +196,31 @@ Y23_CANONICAL_NAMES: Dict[str, Tuple[str, str]] = {
 }
 
 
+def get_subject_curriculum_periods(level_id: int, combination_code: str, subject_code: str) -> Optional[int]:
+    """Return official REB weekly periods for a subject in a class level & combination."""
+    comb_raw = (combination_code or "").upper()
+    code_up = (subject_code or "").upper()
+    if level_id == 1:
+        comb_y1_key = (
+            "MSE" if comb_raw in ("MSE", "SME") else
+            "SSLE" if comb_raw in ("SSLE", "SSE", "LE") else
+            "ECDLPE" if comb_raw in ("ECDLPE", "ECLPE") else
+            None
+        )
+        spec = Y1_REB_CURRICULUM.get(comb_y1_key) if comb_y1_key else None
+    elif level_id in (2, 3):
+        spec = Y23_REB_CURRICULUM.get(comb_raw)
+    else:
+        spec = None
+
+    if not spec:
+        return None
+    for _c_code, _c_name, _c_sec, periods, aliases in spec:
+        if code_up in [al.upper() for al in aliases]:
+            return periods
+    return None
+
+
 def compute_ttc_grade(pct: Optional[float]) -> Tuple[str, int]:
     """Official 7-band TTC Grading Scale."""
     if pct is None:

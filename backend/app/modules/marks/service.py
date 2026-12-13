@@ -330,19 +330,25 @@ class MarkService:
 
     async def export_assessment_camis_excel(self, assessment_id: uuid.UUID) -> tuple[bytes, str]:
         import io
+        import re
         import openpyxl
         from openpyxl.styles import Font, PatternFill, Alignment
+        from app.modules.reports.service import get_subject_curriculum_periods
 
         a_row = (
             await self.db.execute(
                 text("""
-                    SELECT a.id, a.class_id, c.display_name AS class_name,
+                    SELECT a.id, a.class_id, a.subject_id, a.term_id,
+                           c.display_name AS class_name, c.level_id,
+                           COALESCE(cb.code, '') AS combination_code,
                            s.code AS subject_code, s.name AS subject_name,
-                           a.title AS assessment_title, a.assessment_type::text AS assessment_type,
+                           t.number AS term_number, t.name AS term_name,
                            a.max_mark
                     FROM assess.assessments a
                     JOIN acad.classes c ON c.id = a.class_id
+                    LEFT JOIN acad.combinations cb ON cb.id = c.combination_id
                     JOIN acad.subjects s ON s.id = a.subject_id
+                    LEFT JOIN acad.terms t ON t.id = a.term_id
                     WHERE a.id = :aid
                 """),
                 {"aid": assessment_id},
@@ -351,40 +357,116 @@ class MarkService:
         if not a_row:
             raise NotFoundError(f"Assessment '{assessment_id}' not found")
 
-        rows = (
+        class_id = a_row["class_id"]
+        subject_id = a_row["subject_id"]
+        term_id = a_row["term_id"]
+        level_id = int(a_row["level_id"] or 0)
+        comb_code = a_row["combination_code"] or ""
+        subj_code = a_row["subject_code"] or ""
+
+        periods = get_subject_curriculum_periods(level_id, comb_code, subj_code)
+        mt_max = float(periods * 10) if periods else float(a_row["max_mark"] or 20.0)
+        mt_max_lbl = int(mt_max) if mt_max.is_integer() else mt_max
+
+        # Load all non-exam assessments for this (class, subject, term) that have marks
+        all_non_exam = [
+            dict(r)
+            for r in (
+                await self.db.execute(
+                    text("""
+                        SELECT a.id, a.title AS assessment_title,
+                               a.assessment_type::text AS assessment_type,
+                               a.origin::text AS origin,
+                               a.counts_in_total,
+                               ap.kind::text AS period_kind,
+                               COALESCE(ap.label, '') AS period_label,
+                               a.max_mark
+                        FROM assess.assessments a
+                        LEFT JOIN acad.assessment_periods ap ON ap.id = a.assessment_period_id
+                        WHERE a.class_id = :cid
+                          AND a.subject_id = :sid
+                          AND (:tid IS NULL OR a.term_id = :tid)
+                          AND a.assessment_type != 'EXAM'
+                          AND NOT (COALESCE(ap.kind::text, '') = 'END_TERM_EXAM' AND a.assessment_type::text NOT IN ('QUIZ', 'TEST'))
+                          AND EXISTS (
+                              SELECT 1 FROM assess.marks m
+                              WHERE m.assessment_id = a.id
+                                AND (m.score IS NOT NULL OR m.flag IN ('ABSENT', 'EXCUSED'))
+                          )
+                        ORDER BY a.created_at ASC, a.title ASC
+                    """),
+                    {"cid": class_id, "sid": subject_id, "tid": term_id},
+                )
+            ).mappings().all()
+        ]
+
+        # Match Report Card M.T rule: prefer periodic/counts_in_total assessments if any exist,
+        # otherwise fall back to all non-exam assessments (e.g. quizzes/tests) with marks.
+        report_eligible = [
+            a for a in all_non_exam
+            if a["counts_in_total"] or a["origin"] == "TEMPLATE" or a["period_kind"] == "PERIODIC"
+        ]
+        included = report_eligible if report_eligible else all_non_exam
+
+        # Load active students in the class
+        students = (
             await self.db.execute(
                 text("""
-                    SELECT st.admission_no, st.full_name,
-                           m.score, m.flag::text AS flag, m.comment
+                    SELECT e.id AS enrollment_id, st.admission_no, st.full_name
                     FROM people.enrollments e
                     JOIN people.students st ON st.id = e.student_id
-                    LEFT JOIN assess.marks m ON m.enrollment_id = e.id AND m.assessment_id = :aid
                     WHERE e.class_id = :cid AND e.status = 'ACTIVE'
                     ORDER BY st.full_name ASC
                 """),
-                {"aid": assessment_id, "cid": a_row["class_id"]},
+                {"cid": class_id},
             )
         ).mappings().all()
 
-        max_m = float(a_row["max_mark"] or 0)
-        max_lbl = int(max_m) if max_m.is_integer() else max_m
+        # Load marks for all included assessments
+        marks_map: Dict[tuple, Dict] = {}
+        if included:
+            inc_ids = [a["id"] for a in included]
+            m_rows = (
+                await self.db.execute(
+                    text("""
+                        SELECT m.assessment_id, m.enrollment_id,
+                               m.score, m.flag::text AS flag
+                        FROM assess.marks m
+                        WHERE m.assessment_id = ANY(:aids)
+                    """),
+                    {"aids": inc_ids},
+                )
+            ).mappings().all()
+            for r in m_rows:
+                marks_map[(r["assessment_id"], r["enrollment_id"])] = dict(r)
 
         wb = openpyxl.Workbook()
         ws = wb.active
-        ws.title = "CAMIS Marks"
+        ws.title = "CAMIS M.T Marks"
 
-        ws.append([f"TTC SAVE (221311) — CAMIS Upload Marks ({a_row['assessment_title']})"])
+        term_lbl = a_row["term_name"] or (f"Term {a_row['term_number']}" if a_row["term_number"] else "Current Term")
+        ws.append([f"TTC SAVE (221311) — CAMIS M.T Marks Export ({a_row['subject_name']})"])
         ws["A1"].font = Font(bold=True, size=13)
         ws.append([
             f"Class: {a_row['class_name']}",
-            f"Subject: {a_row['subject_name']} ({a_row['subject_code']})",
-            f"Max Mark: {max_lbl}",
-            f"Type: {a_row['assessment_type']}",
+            f"Subject: {a_row['subject_name']} ({subj_code})",
+            f"Term: {term_lbl}",
+            f"Weekly Periods: {periods if periods else '—'}",
+            f"M.T Maxima: {mt_max_lbl}",
+            f"Combined Assessments: {len(included)}",
         ])
         ws["A2"].font = Font(bold=True)
         ws.append([])
 
-        headers = ["#", "Student Code", "Student Name", f"Marks (/ {max_lbl})", "Percentage (%)", "Status", "Remarks"]
+        headers = ["#", "Student Code", "Student Name"]
+        for a in included:
+            amx = float(a["max_mark"] or 0)
+            amx_lbl = int(amx) if amx.is_integer() else amx
+            lbl = a["period_label"] or a["assessment_title"]
+            if a["assessment_title"] and a["assessment_title"] not in lbl:
+                lbl = f"{lbl} - {a['assessment_title']}"
+            headers.append(f"{lbl} (/{amx_lbl})")
+        headers.extend([f"Total M.T (/{mt_max_lbl})", "Percentage (%)", "Status"])
         ws.append(headers)
 
         header_fill = PatternFill(start_color="0F4C5C", end_color="0F4C5C", fill_type="solid")
@@ -395,19 +477,37 @@ class MarkService:
             cell.font = header_font
             cell.alignment = Alignment(horizontal="center" if col_idx != 3 else "left")
 
-        for idx, r in enumerate(rows, start=1):
-            flag = r["flag"] or "PRESENT"
-            score_val = float(r["score"]) if r["score"] is not None else None
-            pct = round((score_val / max_m) * 100.0, 1) if (score_val is not None and max_m > 0) else ""
-            ws.append([
-                idx,
-                r["admission_no"] or "",
-                r["full_name"],
-                round(score_val, 2) if score_val is not None else "",
-                pct,
-                flag,
-                r["comment"] or "",
-            ])
+        for idx, st in enumerate(students, start=1):
+            row_vals: List[Any] = [idx, st["admission_no"] or "", st["full_name"]]
+            scaled_scores: List[float] = []
+            any_absent = False
+            for a in included:
+                m = marks_map.get((a["id"], st["enrollment_id"]))
+                amx = float(a["max_mark"] or 0)
+                if not m:
+                    row_vals.append("")
+                elif m["flag"] in ("ABSENT", "EXCUSED"):
+                    row_vals.append(m["flag"])
+                    any_absent = True
+                elif m["score"] is not None:
+                    sc = float(m["score"])
+                    row_vals.append(round(sc, 2))
+                    if amx > 0:
+                        scaled_scores.append((sc / amx) * mt_max if amx != mt_max else sc)
+                else:
+                    row_vals.append("")
+
+            if scaled_scores:
+                mt_val = round(sum(scaled_scores) / len(scaled_scores), 1)
+                pct = round((mt_val / mt_max) * 100.0, 1) if mt_max > 0 else ""
+                status_lbl = "PRESENT"
+            else:
+                mt_val = ""
+                pct = ""
+                status_lbl = "ABSENT" if any_absent else "MISSING"
+
+            row_vals.extend([mt_val, pct, status_lbl])
+            ws.append(row_vals)
 
         for col in ws.columns:
             max_len = 0
@@ -418,9 +518,9 @@ class MarkService:
                     max_len = len(val)
             ws.column_dimensions[col_letter].width = min(max(max_len + 3, 10), 42)
 
-        import re
         buf = io.BytesIO()
         wb.save(buf)
-        raw_name = f"{a_row['class_name']}_{a_row['subject_code']}_{a_row['assessment_title']}_CAMIS"
-        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_name).strip("_") or "CAMIS_Marks"
+        t_tag = f"Term{a_row['term_number']}" if a_row["term_number"] else "Term"
+        raw_name = f"{a_row['class_name']}_{subj_code}_{t_tag}_CAMIS_MT"
+        safe_name = re.sub(r"[^A-Za-z0-9_.-]+", "_", raw_name).strip("_") or "CAMIS_MT"
         return buf.getvalue(), f"{safe_name}.xlsx"
