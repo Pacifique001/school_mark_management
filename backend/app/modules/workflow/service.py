@@ -604,7 +604,10 @@ class WorkflowService:
             ).mappings().all()
         ]
 
-        filters = ["a.class_id = :cid"]
+        filters = [
+            "a.class_id = :cid",
+            "EXISTS (SELECT 1 FROM assess.marks m WHERE m.assessment_id = a.id AND (m.score IS NOT NULL OR m.flag IN ('ABSENT', 'EXCUSED')))",
+        ]
         params: Dict = {"cid": class_id}
         if term_id is not None:
             filters.append("a.term_id = :tid")
@@ -621,11 +624,13 @@ class WorkflowService:
                     text(f"""
                         SELECT a.id, s.code AS subject_code, s.name AS subject_name,
                                a.title AS assessment_name, a.assessment_type::text AS category,
+                               COALESCE(ap.label, '') AS period_label,
                                a.max_mark, a.state
                         FROM assess.assessments a
                         JOIN acad.subjects s ON s.id = a.subject_id
+                        LEFT JOIN acad.assessment_periods ap ON ap.id = a.assessment_period_id
                         WHERE {where_sql}
-                        ORDER BY s.code, a.created_at, a.title
+                        ORDER BY s.name, a.created_at, a.title
                     """),
                     params,
                 )
