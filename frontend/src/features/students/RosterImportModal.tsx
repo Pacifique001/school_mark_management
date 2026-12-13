@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Upload, X, AlertCircle, CheckCircle2, FileSpreadsheet, Download } from 'lucide-react';
-import { getStoredToken } from '@/lib/api';
+import { API_BASE_URL, getStoredToken } from '@/lib/api';
 
 interface RosterImportModalProps {
   isOpen: boolean;
@@ -34,7 +34,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
     setErrorMsg(null);
     try {
       const token = getStoredToken();
-      const res = await fetch('/api/v1/imports/students-template', {
+      const res = await fetch(`${API_BASE_URL}/imports/students-template`, {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       if (!res.ok) throw new Error('Failed to download Excel template');
@@ -69,7 +69,7 @@ export const RosterImportModal: React.FC<RosterImportModalProps> = ({
         formData.append('class_id', String(classId));
       }
 
-      const res = await fetch('/api/v1/imports/students-excel', {
+      const res = await fetch(`${API_BASE_URL}/imports/students-excel`, {
         method: 'POST',
         headers: token ? { Authorization: `Bearer ${token}` } : {},
         body: formData,
