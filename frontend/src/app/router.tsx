@@ -17,6 +17,7 @@ import { SelectionPage } from '@/features/selection/SelectionPage';
 import { TermResultsPage } from '@/features/results/TermResultsPage';
 import { ReportCardViewerPage } from '@/features/reports/ReportCardViewerPage';
 import { AnalyticsPage } from '@/features/analytics/AnalyticsPage';
+import { SubmittedMarksPage } from '@/features/workflow/SubmittedMarksPage';
 import { useAuth } from '@/features/auth/AuthContext';
 
 const ProtectedRoute = ({ children, allowMustChange = false }: { children: React.ReactNode; allowMustChange?: boolean }) => {
@@ -113,6 +114,10 @@ export const router = createBrowserRouter([
       {
         path: 'analytics',
         element: <AnalyticsPage />,
+      },
+      {
+        path: 'submitted-marks',
+        element: <SubmittedMarksPage />,
       },
       {
         path: '*',

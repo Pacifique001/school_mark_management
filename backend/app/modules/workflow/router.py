@@ -39,7 +39,7 @@ async def submit_assessment(
 async def return_assessment(
     id: uuid.UUID,
     body: WorkflowActionRequest,
-    current_user: Any = Depends(require_permission("assessments:verify")),
+    current_user: Any = Depends(require_permission("marks.verify")),
     db: AsyncSession = Depends(get_db),
 ):
     uid, roles = _user_id_and_roles(current_user)
@@ -56,7 +56,7 @@ async def return_assessment(
 async def verify_assessment(
     id: uuid.UUID,
     body: WorkflowActionRequest = WorkflowActionRequest(),
-    current_user: Any = Depends(require_permission("assessments:verify")),
+    current_user: Any = Depends(require_permission("marks.verify")),
     db: AsyncSession = Depends(get_db),
 ):
     uid, roles = _user_id_and_roles(current_user)
@@ -73,7 +73,7 @@ async def verify_assessment(
 async def approve_assessment(
     id: uuid.UUID,
     body: WorkflowActionRequest = WorkflowActionRequest(),
-    current_user: Any = Depends(require_permission("results:approve")),
+    current_user: Any = Depends(require_permission("results.publish")),
     db: AsyncSession = Depends(get_db),
 ):
     uid, roles = _user_id_and_roles(current_user)
@@ -90,7 +90,7 @@ async def approve_assessment(
 async def reopen_assessment(
     id: uuid.UUID,
     body: WorkflowReopenRequest,
-    current_user: Any = Depends(require_permission("assessments:reopen")),
+    current_user: Any = Depends(require_permission("results.reopen")),
     db: AsyncSession = Depends(get_db),
 ):
     uid, roles = _user_id_and_roles(current_user)
@@ -155,7 +155,7 @@ async def class_teacher_return_assessment(
 @router.get("/dos/assessments", response_model=Dict[str, Any])
 async def get_dos_assessments(
     class_id: int | None = None,
-    current_user: Any = Depends(require_permission("assessments:verify")),
+    current_user: Any = Depends(require_permission("marks.verify")),
     db: AsyncSession = Depends(get_db),
 ):
     service = WorkflowService(db)
@@ -164,7 +164,7 @@ async def get_dos_assessments(
 @router.get("/dos/assessments/{id}/marks", response_model=Dict[str, Any])
 async def get_dos_assessment_marks(
     id: uuid.UUID,
-    current_user: Any = Depends(require_permission("assessments:verify")),
+    current_user: Any = Depends(require_permission("marks.verify")),
     db: AsyncSession = Depends(get_db),
 ):
     service = WorkflowService(db)
@@ -174,7 +174,7 @@ async def get_dos_assessment_marks(
 async def dos_request_change(
     id: uuid.UUID,
     body: WorkflowActionRequest,
-    current_user: Any = Depends(require_permission("assessments:verify")),
+    current_user: Any = Depends(require_permission("marks.verify")),
     db: AsyncSession = Depends(get_db),
 ):
     uid, roles = _user_id_and_roles(current_user)
